@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@layer base {
+  body {
+    @apply bg-[#fcfcfc] text-[#1a1a1a] antialiased selection:bg-neutral-200;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  h1, h2, h3, .font-serif-academic {
+    font-family: "Newsreader", "Source Serif 4", Georgia, serif;
+  }
+  code, pre, .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
