@@ -1,0 +1,35 @@
+---
+interface Props {
+  type?: 'note' | 'theorem' | 'lemma' | 'definition' | 'warning';
+  title?: string;
+}
+
+const { type = 'note', title } = Astro.props;
+
+const labels: Record<NonNullable<Props['type']>, string> = {
+  note: 'Note',
+  theorem: 'Theorem',
+  lemma: 'Lemma',
+  definition: 'Definition',
+  warning: 'Warning',
+};
+
+const borderStyles: Record<NonNullable<Props['type']>, string> = {
+  note: 'border-neutral-400',
+  theorem: 'border-neutral-900',
+  lemma: 'border-neutral-700',
+  definition: 'border-neutral-700',
+  warning: 'border-amber-700',
+};
+
+const heading = title ? `${labels[type]} — ${title}` : labels[type];
+---
+
+<aside class={`my-6 border-l-2 ${borderStyles[type]} bg-neutral-50 px-4 py-3 text-sm leading-relaxed`}>
+  <p class="font-mono text-xs uppercase tracking-wide text-neutral-700 font-medium mb-1.5 mt-0">
+    {heading}
+  </p>
+  <div class="[&>p:first-child]:mt-0 [&>p:last-child]:mb-0 text-neutral-800">
+    <slot />
+  </div>
+</aside>

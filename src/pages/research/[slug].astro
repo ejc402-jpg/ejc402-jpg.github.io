@@ -1,0 +1,36 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import ProseLayout from '../../layouts/ProseLayout.astro';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('research');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+interface Props {
+  entry: CollectionEntry<'research'>;
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+
+const links = [
+  ...(entry.data.pdfUrl ? [{ label: 'PDF', href: entry.data.pdfUrl }] : []),
+  ...(entry.data.codeUrl ? [{ label: 'Code', href: entry.data.codeUrl }] : []),
+];
+---
+
+<ProseLayout
+  title={entry.data.title}
+  description={entry.data.summary}
+  date={entry.data.date}
+  backHref="/research"
+  backLabel="Research"
+  meta={[entry.data.affiliation, entry.data.status]}
+  links={links}
+>
+  <Content />
+</ProseLayout>

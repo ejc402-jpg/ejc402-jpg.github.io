@@ -1,0 +1,45 @@
+---
+const pathname = Astro.url.pathname;
+
+const navItems = [
+  { label: 'Projects', href: '/projects' },
+  { label: 'Research', href: '/research' },
+  { label: 'Writing', href: '/writing' },
+];
+---
+
+<header class="flex flex-wrap items-baseline justify-between gap-4 pb-5 mb-12 border-b border-neutral-200">
+  <a
+    href="/"
+    class="font-serif-academic text-xl text-neutral-900 hover:text-neutral-600 transition-colors"
+  >
+    Eric Cheng
+  </a>
+
+  <nav class="flex flex-wrap items-center gap-5 text-sm">
+    {navItems.map((item) => {
+      const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+      return (
+        <a
+          href={item.href}
+          class:list={[
+            'transition-colors',
+            active
+              ? 'text-neutral-950 font-medium underline underline-offset-4'
+              : 'text-neutral-600 hover:text-neutral-950',
+          ]}
+        >
+          {item.label}
+        </a>
+      );
+    })}
+    <a
+      href="/cv/Eric_Cheng_Resume.pdf"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="text-neutral-600 hover:text-neutral-950 transition-colors"
+    >
+      CV &#8599;
+    </a>
+  </nav>
+</header>

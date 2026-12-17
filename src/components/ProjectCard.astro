@@ -1,0 +1,76 @@
+---
+import type { CollectionEntry } from 'astro:content';
+
+interface Props {
+  project: CollectionEntry<'projects'>;
+}
+
+const { project } = Astro.props;
+const { title, summary, date, category, stack, repoUrl, liveUrl, status } = project.data;
+
+const year = date.getUTCFullYear();
+---
+
+<article class="py-5 border-b border-neutral-200 last:border-b-0">
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h3 class="text-lg font-normal text-neutral-900">
+      <a
+        href={`/projects/${project.id}`}
+        class="hover:underline underline-offset-4 decoration-neutral-400"
+      >
+        {title}
+      </a>
+    </h3>
+    <div class="flex items-center gap-2 font-mono text-xs text-neutral-500">
+      <span>{category}</span>
+      {status === 'in-progress' && (
+        <span class="px-1.5 py-0.5 bg-neutral-100 text-neutral-700 rounded-sm">
+          in progress
+        </span>
+      )}
+      <span>&middot;</span>
+      <time datetime={date.toISOString()}>{year}</time>
+    </div>
+  </div>
+
+  <p class="mt-1.5 text-sm text-neutral-600 leading-relaxed">{summary}</p>
+
+  <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap gap-1.5">
+      {stack.map((tech) => (
+        <span class="font-mono text-[11px] px-1.5 py-0.5 bg-neutral-100 text-neutral-700 rounded-sm">
+          {tech}
+        </span>
+      ))}
+    </div>
+
+    <div class="flex items-center gap-3 text-xs font-mono">
+      <a
+        href={`/projects/${project.id}`}
+        class="text-neutral-900 underline underline-offset-4 decoration-neutral-300 hover:decoration-neutral-900"
+      >
+        Write-up
+      </a>
+      {repoUrl && (
+        <a
+          href={repoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-neutral-600 hover:text-neutral-900"
+        >
+          Code &#8599;
+        </a>
+      )}
+      {liveUrl && (
+        <a
+          href={liveUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-neutral-600 hover:text-neutral-900"
+        >
+          Live &#8599;
+        </a>
+      )}
+    </div>
+  </div>
+</article>

@@ -1,0 +1,79 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ProjectCard from '../../components/ProjectCard.astro';
+
+const projects = (await getCollection('projects', ({ data }) => data.status !== 'archived'))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+
+const categories = ['all', 'swe', 'ml', 'applied-math', 'systems'] as const;
+---
+
+<BaseLayout
+  title="Projects"
+  description="Software engineering, machine learning, and applied mathematics projects."
+>
+  <header class="pb-6 border-b border-neutral-200">
+    <h1 class="text-3xl font-normal tracking-tight text-neutral-900">Projects</h1>
+    <p class="mt-2 text-sm text-neutral-600">
+      Selected engineering systems, data/ML pipelines, and technical case studies.
+    </p>
+
+    <div class="mt-5 flex flex-wrap gap-2" id="category-filters">
+      {categories.map((cat) => (
+        <button
+          type="button"
+          data-filter={cat}
+          class:list={[
+            'font-mono text-xs px-2.5 py-1 border rounded-sm cursor-pointer transition-colors',
+            cat === 'all'
+              ? 'border-neutral-900 bg-neutral-900 text-white'
+              : 'border-neutral-200 text-neutral-600 hover:border-neutral-400',
+          ]}
+        >
+          {cat}
+        </button>
+      ))}
+    </div>
+  </header>
+
+  {projects.length > 0 ? (
+    <div id="project-list">
+      {projects.map((project) => (
+        <div data-category={project.data.category}>
+          <ProjectCard project={project} />
+        </div>
+      ))}
+    </div>
+  ) : (
+    <p class="mt-8 text-sm text-neutral-500">
+      No published projects yet. Add <code>.mdx</code> entries to{' '}
+      <code>src/content/projects/</code>.
+    </p>
+  )}
+</BaseLayout>
+
+<script>
+  const buttons = document.querySelectorAll<HTMLButtonElement>('#category-filters button');
+  const cards = document.querySelectorAll<HTMLElement>('#project-list > div');
+
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const selected = btn.dataset.filter ?? 'all';
+
+      buttons.forEach((b) => {
+        const isActive = b === btn;
+        b.classList.toggle('border-neutral-900', isActive);
+        b.classList.toggle('bg-neutral-900', isActive);
+        b.classList.toggle('text-white', isActive);
+        b.classList.toggle('border-neutral-200', !isActive);
+        b.classList.toggle('text-neutral-600', !isActive);
+      });
+
+      cards.forEach((card) => {
+        const match = selected === 'all' || card.dataset.category === selected;
+        card.classList.toggle('hidden', !match);
+      });
+    });
+  });
+</script>

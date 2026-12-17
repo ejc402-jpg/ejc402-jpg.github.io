@@ -1,0 +1,77 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const entries = (await getCollection('research'))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+---
+
+<BaseLayout
+  title="Research"
+  description="Research logs, machine learning experiments, and paper notes."
+>
+  <header class="pb-6 border-b border-neutral-200">
+    <h1 class="text-3xl font-normal tracking-tight text-neutral-900">Research</h1>
+    <p class="mt-2 text-sm text-neutral-600">
+      Active research threads, reproducibility reports, and reading notes.
+    </p>
+  </header>
+
+  {entries.length > 0 ? (
+    <div class="divide-y divide-neutral-200">
+      {entries.map((entry) => (
+        <article class="py-6">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="text-lg font-normal text-neutral-900">
+              <a
+                href={`/research/${entry.id}`}
+                class="hover:underline underline-offset-4 decoration-neutral-400"
+              >
+                {entry.data.title}
+              </a>
+            </h2>
+            <span class="font-mono text-xs text-neutral-500">
+              {entry.data.affiliation} &middot; {entry.data.status}
+            </span>
+          </div>
+          <p class="mt-2 text-sm text-neutral-600 leading-relaxed">
+            {entry.data.summary}
+          </p>
+          <div class="mt-3 flex flex-wrap gap-4 font-mono text-xs">
+            <a
+              href={`/research/${entry.id}`}
+              class="text-neutral-900 underline underline-offset-4 decoration-neutral-300 hover:decoration-neutral-900"
+            >
+              Notes
+            </a>
+            {entry.data.pdfUrl && (
+              <a
+                href={entry.data.pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-neutral-600 hover:text-neutral-900"
+              >
+                PDF &#8599;
+              </a>
+            )}
+            {entry.data.codeUrl && (
+              <a
+                href={entry.data.codeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-neutral-600 hover:text-neutral-900"
+              >
+                Code &#8599;
+              </a>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+  ) : (
+    <p class="mt-8 text-sm text-neutral-500">
+      No research entries published yet. Add <code>.mdx</code> entries to{' '}
+      <code>src/content/research/</code>.
+    </p>
+  )}
+</BaseLayout>

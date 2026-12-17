@@ -1,0 +1,69 @@
+---
+import { getCollection, type CollectionEntry } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const posts = (await getCollection('writing', ({ data }) => !data.draft))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+
+const postsByYear = new Map<number, CollectionEntry<'writing'>[]>();
+for (const post of posts) {
+  const year = post.data.pubDate.getUTCFullYear();
+  const group = postsByYear.get(year) ?? [];
+  group.push(post);
+  postsByYear.set(year, group);
+}
+---
+
+<BaseLayout
+  title="Writing"
+  description="Technical posts, math notes, and engineering postmortems."
+>
+  <header class="pb-6 border-b border-neutral-200">
+    <h1 class="text-3xl font-normal tracking-tight text-neutral-900">Writing</h1>
+    <p class="mt-2 text-sm text-neutral-600">
+      Notes on machine learning theory, applied mathematics, and software engineering.
+    </p>
+  </header>
+
+  {posts.length > 0 ? (
+    <div class="mt-8 space-y-10">
+      {[...postsByYear.entries()].map(([year, yearPosts]) => (
+        <section>
+          <h2 class="font-mono text-xs uppercase tracking-wider text-neutral-400 mb-4">
+            {year}
+          </h2>
+          <ul class="space-y-4">
+            {yearPosts.map((post) => (
+              <li class="flex flex-wrap sm:flex-nowrap items-baseline justify-between gap-2">
+                <div class="flex flex-wrap sm:flex-nowrap items-baseline gap-x-4 gap-y-1">
+                  <time
+                    datetime={post.data.pubDate.toISOString()}
+                    class="font-mono text-xs text-neutral-500 shrink-0 w-14"
+                  >
+                    {post.data.pubDate.toISOString().slice(5, 10)}
+                  </time>
+                  <div>
+                    <a
+                      href={`/writing/${post.id}`}
+                      class="text-base text-neutral-900 hover:underline underline-offset-4"
+                    >
+                      {post.data.title}
+                    </a>
+                    <p class="text-xs text-neutral-500 mt-0.5">
+                      {post.data.description}
+                    </p>
+                  </div>
+                </div>
+                <span class="font-mono text-[11px] px-1.5 py-0.5 bg-neutral-100 text-neutral-600 rounded-sm shrink-0">
+                  {post.data.category}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  ) : (
+    <p class="mt-8 text-sm text-neutral-500">No posts published yet.</p>
+  )}
+</BaseLayout>

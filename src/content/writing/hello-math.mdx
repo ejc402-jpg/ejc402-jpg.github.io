@@ -1,0 +1,29 @@
+---
+title: "Pipeline Verification: MDX, KaTeX, and Code"
+description: "Smoke test for LaTeX math rendering, custom callouts, and syntax highlighting."
+pubDate: 2026-12-16
+category: "ml-theory"
+tags: ["lipschitz", "katex"]
+draft: false
+---
+
+import Callout from '../../components/Callout.astro';
+
+A function $f: \mathbb{R}^d \to \mathbb{R}^m$ is $L$-Lipschitz with respect to $\Vert{}\cdot\Vert{}_2$ if for all $x, y \in \mathbb{R}^d$,
+
+$$\Vert{}f(x) - f(y)\Vert{}_2 \le L \Vert{}x - y\Vert{}_2.$$
+
+<Callout type="theorem" title="Sub-multiplicativity of Lipschitz Constants">
+If $f_1, \dots, f_N$ are Lipschitz continuous with constants $L_1, \dots, L_N$, then their composition $F = f_N \circ \dots \circ f_1$ satisfies
+$$\operatorname{Lip}(F) \le \prod_{i=1}^{N} L_i.$$
+For an $N$-layer ReLU network with weight matrices $W_i$, this yields the loose upper bound $\prod_{i=1}^{N} \Vert{}W_i\Vert{}_2$.
+</Callout>
+
+```python
+import numpy as np
+
+def spectral_norm_bound(weights: list[np.ndarray]) -> float:
+    bound = 1.0
+    for w in weights:
+        bound *= float(np.linalg.norm(w, ord=2))
+    return bound
