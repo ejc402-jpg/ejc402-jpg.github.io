@@ -1,0 +1,253 @@
+---
+title: "Pitch Role Optimization: Convex Simplex Allocation & Out-of-Sample MLB Backtest"
+summary: "Hierarchical calibrated pitch-outcome trees, PSD functional pitch-role Gram matrices, and pure-NumPy convex simplex solvers (PGD & KL-Bregman Mirror Descent) evaluated strictly out-of-sample across 2.85M Statcast pitches."
+date: 2026-12-21
+category: "applied-math"
+stack: ["Python", "NumPy", "XGBoost", "Plotly", "Parquet", "Convex Optimization"]
+repoUrl: "https://github.com/ejc402-jpg/bsa-pitch-mix"
+featured: true
+status: "shipped"
+---
+
+import Callout from '../../components/Callout.astro';
+import PlotlyEmbed from '../../components/PlotlyEmbed.astro';
+
+<div class="not-prose my-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Statcast Corpus</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">2,846,687</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">pitches (2023&ndash;2026)</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">2026 OOS Tier 2</div>
+    <div class="mt-1 font-mono text-xl font-medium text-blue-700 tabular-nums">0.4192</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">Log-Loss &middot; &minus;55.3% ECE</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Simplex KKT Precision</div>
+    <div class="mt-1 font-mono text-xl font-medium text-teal-700 tabular-nums">9.99e-10</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">max residual &middot; 17 MD iters</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">2026 OOS Verdict</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">p = 0.183</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">null KL gap &middot; Stuff p = 0.001</div>
+  </div>
+</div>
+
+## Motivation & Structural Fixes
+
+Raw pitch velocity and movement explain a large share of MLB run prevention, but not all of it. In the 2026 regular season, right-hander **Sonny Gray** threw 2,472 pitches with below-average physical stuff—our shape-only expected run-value model rated his arsenal at **`+0.160` RV/100** (where negative values favor the pitcher, compared to the qualified league mean of `-0.290` RV/100). Yet Gray prevented runs at an elite **`-0.610` RV/100** (`0.303` xwOBA) by deploying a six-pitch repertoire (`SI`, `ST`, `FC`, `FF`, `CU`, `CH`) with distinct functional roles across counts and platoon states.
+
+This project asks a concrete applied-mathematics question: *given a calibrated pitch-level run-value model and a pitch-role similarity structure, can we formulate optimal state-conditioned pitch usage as a strictly convex simplex program, solve it to machine-verified KKT optimality from scratch, and test whether adherence to the optimal mix predicts out-of-sample run prevention?*
+
+Building a defensible pipeline required fixing three structural flaws present in an early prototype:
+
+1. **LHP/RHP Horizontal Sign-Mirroring Bug:** Statcast reports horizontal break (`pfx_x`), horizontal release (`release_pos_x`), and horizontal plate location (`plate_x`) from the catcher's perspective. Without reflection, arm-side run for a left-handed pitcher has the opposite sign of arm-side run for a right-handed pitcher, corrupting movement features and similarity distances. Multiplying horizontal coordinates by $-1$ for `p_throws == "L"` establishes an orthogonal arm-side/glove-side frame (`pfx_x_arm`, `release_pos_x_arm`, `plate_x_arm`).
+2. **Count Confounding:** Averaging pitch run values across pooled counts conflates intrinsic pitch quality with count-induced run expectancy shifts (e.g., two-strike put-away sliders vs. hitter's-count fastballs). Conditioning explicitly on game state $s = (\text{balls}, \text{strikes}, \text{same\_hand}, t)$ and separating **Shape-Only ("Stuff")** from **Full Context** feature views isolates physical pitch traits from deployment and location.
+3. **Circular Outcome Archetypes:** Grouping pitchers by realized performance (strikeout rate, ground-ball rate, or run value) leaks the target variable into covariates. Replacing those clusters with $2 \times 2 \times 2 = 8$ strictly exogenous structural archetypes—`Starter`/`Reliever` $\times$ `Power` ($\ge 95$ mph primary fastball) / `Finesse` ($< 95$ mph) $\times$ `High Slot` / `Mid/Low Slot` (median split on Statcast `arm_angle`)—prevents target leakage in downstream regressions.
+
+---
+
+## Mathematical Formulation
+
+All models and optimization parameters follow a strict chronological split across **`2,846,687`** regular-season Statcast pitches (2023–2026) with zero forward leakage: **2023–2024** training ($N = 1{,}425{,}533$), **2025** validation and calibration ($N = 708{,}333$; $578$ qualified pitchers), and **2026** held-out out-of-sample test ($N = 712{,}821$; $585$ qualified pitchers: $204$ starters and $381$ relievers).
+
+### 1. Hierarchical Law of Total Expectation
+
+Rather than regressing directly on noisy single-pitch `delta_run_exp`, each pitch $p$ thrown in game state $s = (\text{balls}, \text{strikes}, \text{same\_hand}, t)$ is decomposed via the Law of Total Expectation across five mutually exclusive, collectively exhaustive terminal leaves (`called_strike`, `ball`, `whiff`, `foul`, `bip`):
+
+$$
+\begin{aligned}
+\mathbb{E}[\Delta\text{RE} \mid p, s] &= (1 - P_{\text{sw}})\Big[P_{\text{cs}\mid\text{tk}}\,r_{\text{cs}}(c) + (1 - P_{\text{cs}\mid\text{tk}})\,r_{\text{ball}}(c)\Big] \\
+&\quad + P_{\text{sw}}\Big[P_{\text{wh}\mid\text{sw}}\,r_{\text{wh}}(c) + (1 - P_{\text{wh}\mid\text{sw}})\big((1 - P_{\text{bip}\mid\text{ct}})\,r_{\text{foul}}(c) + P_{\text{bip}\mid\text{ct}}\,\mathbb{E}[\Delta\text{RE}_{\text{bip}} \mid p, s]\big)\Big],
+\end{aligned}
+$$
+
+where $r_{\text{cs}}(c)$, $r_{\text{ball}}(c)$, $r_{\text{wh}}(c)$, and $r_{\text{foul}}(c)$ are empirical count-specific run-expectancy transitions estimated on 2023–2024. Each conditional probability head is trained on 2023–2024 and calibrated via 2025 isotonic regression.
+
+### 2. Functional Pitch-Role Vector & PSD Similarity Matrix
+
+Every qualifying pitch type $k$ ($\ge 25$ pitches in-season) receives a state-standardized 6D functional role vector from out-of-sample calibrated predictions:
+
+$$
+\mathbf{r}_k = \Big[P(\text{CS} \mid \text{take}),\; P(\text{chase}),\; P(\text{whiff} \mid \text{swing}),\; P(\text{GB} \mid \text{BIP}),\; P(\text{PU} \mid \text{BIP}),\; 1 - P(\text{HardHit} \mid \text{BIP})\Big] \in [0, 1]^6.
+$$
+
+Concatenating $\mathbf{r}_k$ with arm-normalized physical traits (velocity, `pfx_x_arm`, `pfx_z`, spin, release geometry) and applying z-score standardization fitted strictly on 2023–2024 produces feature vectors $\mathbf{z}_k$ and a symmetric positive semidefinite RBF similarity Gram matrix $\mathbf{S} \in \mathbb{R}^{K \times K}$:
+
+$$
+S_{ij} = \exp\!\left(-\frac{\Vert \mathbf{z}_i - \mathbf{z}_j \Vert_2^2}{2\sigma^2}\right), \qquad \mathbf{S} = \mathbf{S}^\top, \quad \lambda_{\min}(\mathbf{S}) \ge 0.
+$$
+
+Because $S_{ij}$ is a Gaussian kernel Gram matrix, $\mathbf{S} \succeq 0$ is guaranteed by Bochner's theorem and verified numerically via `np.linalg.eigvalsh` for every pitcher (for Sonny Gray's 6-pitch repertoire, $\lambda_{\min}(\mathbf{S}) = 0.1404$ and $\lambda_{\max}(\mathbf{S}) = 3.3317$).
+
+### 3. Strictly Convex Simplex Program, KKT Conditions & Solvers
+
+For a pitcher with $K \ge 2$ qualifying pitch types in game state $s = (\text{count\_bucket}, \text{same\_hand}, t)$ at Times Through the Order $t \in \{1, 2, 3\}$, we minimize expected run value penalized by functional redundancy and predictability over the probability simplex $\Delta^{K-1} = \{\mathbf{w} \in \mathbb{R}^K : w_k \ge 0,\; \mathbf{1}^\top \mathbf{w} = 1\}$:
+
+$$
+\min_{\mathbf{w} \in \Delta^{K-1}} f(\mathbf{w}) = \mathbf{v}(s)^\top \mathbf{w} + \frac{\lambda(t)}{2}\mathbf{w}^\top \mathbf{S}\mathbf{w} - \tau(t) H(\mathbf{w}), \qquad H(\mathbf{w}) = -\sum_{k=1}^{K} w_k \log w_k,
+$$
+
+with TTO familiarity scaling $\lambda(t) = \lambda_0(1 + \gamma_{\text{tto}}(t - 1))$ and $\tau(t) = \tau_0(1 + \gamma_{\text{tto}}(t - 1))$. Because $\nabla^2 f(\mathbf{w}) = \lambda(t)\mathbf{S} + \tau(t)\operatorname{diag}(1/w_k) \succeq \tau(t)\mathbf{I} \succ 0$ on $\operatorname{int}(\Delta^{K-1})$, $f$ is strictly convex whenever $\tau(t) > 0$ and admits a unique strictly interior minimizer $\mathbf{w}^*$.
+
+<Callout type="theorem" title="KKT Optimality & Simplex Geometry">
+Forming the Lagrangian $\mathcal{L}(\mathbf{w}, \nu, \boldsymbol{\mu}) = f(\mathbf{w}) + \nu(\mathbf{1}^\top \mathbf{w} - 1) - \boldsymbol{\mu}^\top \mathbf{w}$ with $\boldsymbol{\mu} \ge \mathbf{0}$, a point $\mathbf{w}^* \in \Delta^{K-1}$ is globally optimal if and only if
+
+$$
+\nabla f(\mathbf{w}^*) + \nu \mathbf{1} - \boldsymbol{\mu} = \mathbf{0}, \qquad \mu_k w_k^* = 0 \;\;\forall k,
+$$
+
+where $\nabla f(\mathbf{w}) = \mathbf{v}(s) + \lambda(t)\mathbf{S}\mathbf{w} + \tau(t)(\mathbf{1} + \log \mathbf{w})$. When $\tau(t) > 0$, the logarithmic barrier forces $w_k^* > 0$, hence $\boldsymbol{\mu} = \mathbf{0}$ and every gradient component equalizes to $-\nu$, yielding the stationarity residual $\frac{1}{2}(\max_k [\nabla f(\mathbf{w}^*)]_k - \min_k [\nabla f(\mathbf{w}^*)]_k)$.
+</Callout>
+
+We implement two pure-NumPy first-order solvers from scratch and verify both against a `scipy.optimize` (`SLSQP`) reference oracle to `< 1e-7`:
+
+- **Projected Gradient Descent (Duchi $O(K \log K)$ Projection):** Each step projects $\mathbf{y} = \mathbf{w}^{(t)} - \eta_t \nabla f(\mathbf{w}^{(t)})$ onto $\Delta^{K-1}$ via the exact $O(K \log K)$ algorithm of Duchi et al. (2008). Sorting $\mathbf{u} = \operatorname{sort}(\mathbf{y} - \max(\mathbf{y})\mathbf{1})$ in descending order gives
+
+  $$
+  \Pi_{\Delta}(\mathbf{y})_k = \max(y_k - \max(\mathbf{y}) - \theta,\; 0), \qquad \theta = \frac{1}{\rho}\!\left(\sum_{j=1}^{\rho} u_j - 1\right), \quad \rho = \max\!\left\{j : u_j - \frac{1}{j}\!\left(\sum_{i=1}^{j} u_i - 1\right) > 0\right\}.
+  $$
+
+  We benchmark both a fixed Euclidean spectral step $\eta = 1 / L$ and Barzilai–Borwein trial steps with Armijo backtracking line search.
+
+- **KL-Bregman Mirror Descent (Exponentiated Gradient):** Replacing Euclidean distance with the Kullback–Leibler divergence $D_{\text{KL}}(\mathbf{u} \Vert \mathbf{w})$ generated by $\phi(\mathbf{w}) = -H(\mathbf{w})$ yields the closed-form multiplicative update
+
+  $$
+  w_k^{(t+1)} = \frac{w_k^{(t)} \exp\!\big(-\eta\,[\nabla f(\mathbf{w}^{(t)})]_k\big)}{\sum_{j=1}^{K} w_j^{(t)} \exp\!\big(-\eta\,[\nabla f(\mathbf{w}^{(t)})]_j\big)},
+  $$
+
+  evaluated in log-space with max-shift stabilization. Because $f$ is globally smooth relative to $\phi(\mathbf{w}) = -H(\mathbf{w})$ on $\Delta^{K-1}$, the relative-smoothness step $\eta = 1 / (\lambda \Vert\mathbf{S}\Vert_{\max} + \tau)$—further tightened on the simplex tangent space $\mathbf{1}^\top \mathbf{d} = 0$ to $L_{\text{rel}} = \frac{\lambda}{2}(\max S - \min S) + \tau$—guarantees monotone global linear convergence independent of $K$ and $\min_k w_k^*$.
+
+### 4. 2025 Inverse-Optimization Calibration
+
+To calibrate $(\lambda_0, \tau_0, \gamma_{\text{tto}})$ without touching 2026 outcomes, we anchor the hyperparameter grid directly to the physical runs-per-pitch scale—in 2025, the median within-state spread across a pitcher's arsenal is **`0.0378` runs/pitch** (`0.03785` in 2026). Searching 75 grid candidates over $\lambda_0 \in [0.002, 0.04]$, $\tau_0 \in [0.001, 0.025]$, and $\gamma_{\text{tto}} \in \{0, 0.25, 0.5\}$ on the 578 qualified 2025 pitchers, we minimize mean state-weighted $D_{\text{KL}}(\mathbf{w}_{\text{obs}} \Vert \mathbf{w}^*)$ among top-quartile run preventers (`n = 145`, `RV/100 <= -0.677`) subject to a non-degeneracy normalized entropy band $[0.55, 0.90]$ (`34` feasible candidates).
+
+This recovers frozen 2025 parameters **`(λ₀* = 0.02, τ₀* = 0.025, γ_tto* = 0.25)`** (2025 top-quartile KL = `0.4093`, mean normalized entropy = `0.898`, max KKT residual = `9.97e-10`), corresponding to $(\lambda(t), \tau(t)) = (0.020, 0.025)$, $(0.025, 0.03125)$, and $(0.030, 0.0375)$ across TTO 1–3.
+
+---
+
+## Verified 2026 Out-of-Sample Results
+
+### Hierarchical Model Ladder & Isotonic Calibration
+
+Across all `712,821` held-out 2026 pitches, adding location and count context in Tier 2 XGBoost cuts aggregate primary-head Log-Loss by `32.3%` over the empirical count-pitch prior (`0.6192 → 0.4192`) and Brier Score by `35.4%` (`0.2160 → 0.1396`), while 2025 isotonic calibration slashes Tier 2 Full-Context Expected Calibration Error (ECE) by **`55.3%`** (`0.0149 → 0.0066`).
+
+| Model | Tier | Feature View | Log-Loss ↓ | Brier ↓ | Uncal. ECE | Isotonic ECE ↓ | RV RMSE ↓ |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| Empirical `(count, pitch)` Prior | 0 | `count_pitch_prior` | 0.6192 | 0.2160 | — | 0.0039 | 0.2210 |
+| Regularized Linear (Shape) | 1 | `shape_only` | 0.6422 | 0.2260 | 0.0068 | 0.0030 | 0.2216 |
+| Regularized Linear (Full) | 1 | `full_context` | 0.6118 | 0.2126 | 0.0382 | 0.0059 | 0.2218 |
+| Calibrated XGBoost (Shape) | 2 | `shape_only` | 0.6394 | 0.2248 | 0.0057 | 0.0031 | 0.2215 |
+| **Calibrated XGBoost (Full)** | **2** | **`full_context`** | **0.4192** | **0.1396** | **0.0149** | **0.0066** | **0.2170** |
+
+<PlotlyEmbed
+  src="/projects/pitch-mix/01_model_calibration.html"
+  fallbackImg="/projects/pitch-mix/01_model_calibration.png"
+  title="Figure 1 — 2026 OOS Model Ladder & Isotonic Calibration"
+  caption="Strict chronological 2026 out-of-sample evaluation (N = 712,821 pitches). Panel A compares primary-head Log-Loss and Brier Score across Tier 0, Tier 1, and Tier 2 models; Panel B shows 2025 isotonic calibration reducing Tier 2 Full-Context ECE by 55.3% (0.0149 to 0.0066)."
+/>
+
+### Solver Convergence & 4-Way Regularization Ablation
+
+On Sonny Gray's 6-pitch even-count problem ($\lambda = 0.020$, $\tau = 0.025$, tolerance $10^{-12}$), **KL-Bregman Mirror Descent** converges in **`17` iterations**, narrowly outperforming **Barzilai–Borwein Armijo PGD** (`19` iterations) and achieving a **9.2× speedup** over **Fixed Spectral PGD** (`156` iterations), whose Euclidean Lipschitz constant degrades near small weights. Across all 585 qualified 2026 pitchers, the vectorized batch Mirror Descent solver reaches a maximum KKT stationarity residual of **`9.99e-10`**.
+
+| Solver (Sonny Gray, $K = 6$, $\lambda = 0.020$, $\tau = 0.025$) | Geometry | Step Rule | Iterations to $10^{-12}$ ↓ |
+| :--- | :--- | :--- | :---: |
+| **Mirror Descent (Exponentiated Gradient)** | KL-Bregman | Relative smoothness $1/L_{\text{rel}}$ | **17** |
+| Projected Gradient Descent (Armijo) | Euclidean $\Pi_{\Delta}$ | Barzilai–Borwein + Armijo | 19 |
+| Projected Gradient Descent (Spectral) | Euclidean $\Pi_{\Delta}$ | Fixed $1 / L$ | 156 |
+
+Evaluating the four regularization arms strictly out-of-sample on 2026 (`N = 585` pitchers) confirms that both regularizers play complementary roles: the unregularized LP collapses onto a single pitch (`max w* = 1.000`, `KL = 24.48`), similarity alone still concentrates heavily (`max w* = 0.837`, `KL = 18.89`), entropy alone stabilizes mixing (`KL = 0.478`), and the full pitch-role optimizer achieves the closest alignment to observed MLB usage (**`KL = 0.437`**, `L1 = 0.353`).
+
+| Ablation Arm | $(\lambda_0, \tau_0, \gamma_{\text{tto}})$ | Mean Norm. Entropy | Mean Max $w^*$ | Mean KL Gap ↓ | Mean L1 Gap ↓ | Max KKT Res |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Unregularized LP | $(0,\; 0,\; 0)$ | 0.000 | 1.000 | 24.48 | 0.742 | `0.00e+00` |
+| Similarity-Only | $(0.02,\; 0,\; 0.25)$ | 0.238 | 0.837 | 18.89 | 0.644 | `9.97e-10` |
+| Entropy-Only | $(0,\; 0.025,\; 0.25)$ | 0.874 | 0.440 | 0.478 | 0.366 | `2.08e-17` |
+| **Full Pitch-Role Optimizer** | **$(0.02,\; 0.025,\; 0.25)$** | **0.895** | **0.420** | **0.437** | **0.353** | **`9.99e-10`** |
+
+<PlotlyEmbed
+  src="/projects/pitch-mix/02_solver_convergence.html"
+  fallbackImg="/projects/pitch-mix/02_solver_convergence.png"
+  title="Figure 2 — Simplex Solver Convergence & 4-Way Regularization Ablation"
+  caption="Panel A traces log10 suboptimality gap f(w^(t)) − f(w*) against the SLSQP oracle for Mirror Descent (17 iterations), Armijo PGD (19 iterations), and Fixed Spectral PGD (156 iterations). Panel B compares normalized entropy and mean KL optimality gap across all four ablation arms on 2026 OOS (N = 585 pitchers)."
+/>
+
+### Handedness-Normalized Movement & 6D Functional Pitch Roles
+
+Reflecting left-handed horizontal break aligns all eight major MLB pitch classes into a coherent physical geometry (arm-side `< 0`, glove-side `> 0`), while the 6D functional role heatmap separates strike-stealers (`FF`, `SI`, `FC`), whiff/chase generators (`ST`, `SL`, `CU`), and ground-ball/weak-contact specialists (`SI`, `CH`, `FS`).
+
+<PlotlyEmbed
+  src="/projects/pitch-mix/03_archetype_roles.html"
+  fallbackImg="/projects/pitch-mix/03_archetype_roles.png"
+  title="Figure 3 — Arm-Side Pitch Movement & 6D Functional Role Heatmap"
+  caption="Panel A plots 2026 OOS horizontal break (pfx_x_arm, LHP-reflected) against induced vertical break (pfx_z) with pitch-type centroids. Panel B displays the mean 6D functional pitch-role probabilities across the eight major pitch classes, shaded by column z-score."
+  height="540px"
+/>
+
+### 2026 Out-of-Sample Bootstrap Regressions
+
+To test whether proximity to the convex-optimal pitch mix predicts run prevention beyond physical stuff and exogenous archetype, we compute state-weighted `optimality_gap_kl` ($D_{\text{KL}}(\mathbf{w}_{\text{obs}} \Vert \mathbf{w}^*)$) and `optimality_gap_l1` ($\frac{1}{2}\Vert \mathbf{w}_{\text{obs}} - \mathbf{w}^* \Vert_1$) for all `585` qualified 2026 pitchers and estimate OLS regressions with **`B = 2,000`** nonparametric bootstrap resamples (`seed = 42`). Negative `RV/100` and lower `xwOBA` indicate better run prevention.
+
+| Specification | Term | Estimate $\hat{\beta}$ | 95% Bootstrap CI | Bootstrap $p$ |
+| :--- | :--- | :---: | :---: | :---: |
+| **RV/100 Base** ($R^2 = 0.120$) | `stuff_proxy` | **+0.867** | `[+0.639, +1.119]` | **0.001** |
+| | `is_high_slot` | **−0.184** | `[−0.328, −0.039]` | **0.009** |
+| | `is_finesse` | **+0.177** | `[+0.016, +0.329]` | **0.033** |
+| | `is_starter` | **−0.144** | `[−0.293, −0.007]` | **0.041** |
+| | `optimality_gap_kl` | −0.227 | `[−0.554, +0.134]` | 0.183 |
+| **RV/100 Interaction** ($R^2 = 0.121$) | `optimality_gap_kl × is_finesse` | −0.323 | `[−1.025, +0.361]` | 0.379 |
+| **RV/100 Controlled-$K$** ($R^2 = 0.122$) | `optimality_gap_kl` | −0.144 | `[−0.480, +0.216]` | 0.451 |
+| | `n_pitch_types` ($K$) | −0.047 | `[−0.130, +0.032]` | 0.255 |
+| **xwOBA Base** ($R^2 = 0.161$) | `stuff_proxy` | **+0.0365** | `[+0.0284, +0.0452]` | **0.001** |
+| | `is_high_slot` | **−0.0086** | `[−0.0142, −0.0035]` | **0.002** |
+| | `is_finesse` | **+0.0083** | `[+0.0029, +0.0141]` | **0.007** |
+| | `optimality_gap_kl` | −0.0012 | `[−0.0139, +0.0110]` | 0.854 |
+
+<PlotlyEmbed
+  src="/projects/pitch-mix/04_backtest_optimality_gap.html"
+  fallbackImg="/projects/pitch-mix/04_backtest_optimality_gap.png"
+  title="Figure 4 — 2026 OOS Run Prevention: Stuff & Slot Signal vs. Null KL Slope"
+  caption="Panel A scatters Shape-Only Stuff Proxy against 2026 observed RV/100 across 585 qualified pitchers with the four case-study pitchers annotated. Panel B shows 2,000-resample bootstrap 95% confidence intervals for RV/100 regression coefficients, confirming strong Stuff and High-Slot effects alongside a null static KL gap."
+  height="540px"
+/>
+
+### 2026 Pitcher Case Studies
+
+Inspecting individual repertoires illustrates both where the convex optimizer aligns closely with elite real-world usage (**Josh Hader**, `KL = 0.040`; **Logan Webb**, `KL = 0.249`) and where static per-state optimization diverges from deep-arsenal starters (**Sonny Gray**, `KL = 0.438`; **Shota Imanaga**, `KL = 0.437`).
+
+| Pitcher | Archetype | Pitches | RV/100 | xwOBA | Stuff Proxy | KL Gap | L1 Gap |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Sonny Gray** | Starter \| Finesse \| High Slot | 2,472 | −0.610 | 0.303 | +0.160 | 0.438 | 0.321 |
+| **Logan Webb** | Starter \| Finesse \| Mid/Low Slot | 2,488 | −0.619 | 0.311 | −0.157 | 0.249 | 0.274 |
+| **Shota Imanaga** | Starter \| Finesse \| Mid/Low Slot | 2,810 | −0.492 | 0.301 | −0.010 | 0.437 | 0.381 |
+| **Josh Hader** *(Top Power RP)* | Reliever \| Power \| Mid/Low Slot | 676 | −3.000 | 0.215 | −1.389 | 0.040 | 0.118 |
+
+<PlotlyEmbed
+  src="/projects/pitch-mix/05_case_studies.html"
+  fallbackImg="/projects/pitch-mix/05_case_studies.png"
+  title="Figure 5 — 2026 Pitcher Case Studies & Count-Regime Allocations"
+  caption="Top row: overall 2026 observed vs. convex-optimal pitch shares for Sonny Gray, Logan Webb, Shota Imanaga, and Josh Hader. Bottom row: Sonny Gray's count-regime breakdown across ahead, even, behind, and two-strike counts."
+  height="700px"
+/>
+
+---
+
+## Honest Empirical Verdict & Limitations
+
+The strict 2026 out-of-sample test delivers a clear split verdict:
+
+- **Strong physical and geometric signal:** Out-of-sample `stuff_proxy` is a dominant predictor of 2026 run prevention ($\hat{\beta} = +0.867$ RV/100, $p = 0.001$; $\hat{\beta} = +0.0365$ on xwOBA, $R^2 = 0.161$). Holding stuff constant, `is_high_slot` independently improves outcomes ($\hat{\beta} = -0.184$ RV/100, $p = 0.009$; $\hat{\beta} = -0.0086$ xwOBA, $p = 0.002$), while `is_finesse` carries a velocity penalty (`+0.177` RV/100, $p = 0.033$).
+- **Transparent null on static `optimality_gap_kl`:** Static state-marginal usage divergence shows **no statistically significant relationship** with 2026 `RV/100` ($\hat{\beta} = -0.227$, 95% CI `[-0.554, +0.134]`, $p = 0.183$; arsenal-size controlled $p = 0.451$), no Finesse interaction ($p = 0.379$), and virtually zero slope on `xwOBA` ($\hat{\beta} = -0.0012$, $p = 0.854$). Replacing KL divergence with L1 total variation yields the same null (`p = 0.222`).
+
+Diagnosing the case studies reveals three structural reasons why a static state-marginal simplex objective falls short of capturing real pitch-calling value:
+
+1. **Command Dispersion & Execution Risk:** Counterfactual pitch values $\mathbf{v}(s)$ are evaluated at each pitch type's mean location (`plate_x_arm`, `plate_z`). In reality, location error is heteroskedastic and asymmetric—hanging a curveball or yanking a changeup into the heart of the zone carries severe downside tail risk that mean-location expectation misses.
+2. **Dynamic Pitch-to-Pitch Tunneling & Sequencing:** Plate appearances are sequential Markov games, not i.i.d. draws from a marginal simplex distribution. High four-seamers from Sonny Gray and Shota Imanaga establish eye-level planes that make subsequent sweepers and splitters effective via release-point tunneling; a static per-state program penalizes the setup fastball because it ignores transition synergy $P(\text{whiff} \mid p_t, p_{t-1})$.
+3. **Small-Sample Selection Bias on Rarely Thrown Pitches:** Tertiary pitches thrown selectively in favorable matchups exhibit inflated counterfactual run values that do not survive volume scaling. For example, **Shota Imanaga** threw his slider on just **`1.9%`** of pitches (`54 / 2,810`) and **Sonny Gray** threw his changeup on **`5.7%`** (`142 / 2,472`), yet the static optimizer scales those pitches up to **`23.9%`** and **`21.3%`**, respectively—driving most of their measured KL gap. Modeling diminishing returns under usage shifts and sequential transition dynamics is the natural next step.
+
+---
+
+*Attribution: The initial research question originated from baseball analytics brainstorming with Bruin Sports Analytics (UCLA); the mathematical formulation, data pipeline, calibrated hierarchical modeling stack, pure-NumPy convex optimization library, out-of-sample backtesting framework, and interactive visualization suite were independently formulated and engineered from scratch.*

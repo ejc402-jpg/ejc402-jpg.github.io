@@ -1,0 +1,1214 @@
+---
+interface Props {
+  dataUrl?: string;
+}
+
+const { dataUrl = '/projects/bwf-world-champ/bwf_ms_simulator_data.json' } = Astro.props;
+---
+
+<section
+  id="bwf-simulator-root"
+  data-url={dataUrl}
+  class="not-prose my-8 lg:-mx-12 xl:-mx-20 rounded-sm border border-neutral-200 bg-white text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+>
+  <!-- Header & Tab Switcher -->
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 sm:px-5">
+    <div>
+      <h3 class="font-serif-academic text-lg font-normal text-neutral-900 leading-snug">
+        Interactive BWF Men&rsquo;s Singles Simulator
+      </h3>
+      <p id="bwf-sim-meta" class="font-mono text-[11px] text-neutral-500 mt-0.5">
+        Loading Tier 3 model bundle (169 players &middot; 3,538 H2H pairs)&hellip;
+      </p>
+    </div>
+
+    <div class="inline-flex rounded-sm border border-neutral-200 bg-white p-0.5 font-mono text-xs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        id="tab-btn-h2h"
+        data-tab="h2h"
+        aria-selected="true"
+        class="px-3 py-1.5 rounded-sm bg-neutral-900 text-white transition-colors cursor-pointer"
+      >
+        Head-to-Head
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-btn-bracket"
+        data-tab="bracket"
+        aria-selected="false"
+        class="px-3 py-1.5 rounded-sm text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer"
+      >
+        Bracket Simulator
+      </button>
+    </div>
+  </div>
+
+  <!-- Loading / Error Banner -->
+  <div id="bwf-sim-loading" class="p-8 text-center font-mono text-xs text-neutral-500">
+    Fetching static model weights and 2025 tournament draws&hellip;
+  </div>
+  <div id="bwf-sim-error" class="hidden p-6 text-center font-mono text-xs text-red-700 bg-red-50"></div>
+
+  <!-- TAB 1: HEAD-TO-HEAD MATCHUP PREDICTOR -->
+  <div id="tab-panel-h2h" class="hidden p-4 sm:p-5 space-y-5">
+    <!-- Quick Presets & Format Toggle -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="font-mono text-[11px] text-neutral-500 mr-1">Presets:</span>
+        <button
+          type="button"
+          data-h2h-preset="shi-vitidsarn"
+          class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+        >
+          Shi vs. Vitidsarn
+        </button>
+        <button
+          type="button"
+          data-h2h-preset="shi-lai"
+          class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+        >
+          Shi vs. Victor Lai
+        </button>
+        <button
+          type="button"
+          data-h2h-preset="shi-cold"
+          class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+        >
+          Shi vs. Cold-Start S1000
+        </button>
+        <button
+          type="button"
+          data-h2h-preset="axelsen-antonsen"
+          class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+        >
+          Axelsen vs. Antonsen
+        </button>
+      </div>
+
+      <div class="inline-flex rounded-sm border border-neutral-200 bg-neutral-50 p-0.5 font-mono text-xs">
+        <button
+          type="button"
+          data-h2h-scoring="3x21"
+          class="px-2.5 py-1 rounded-sm bg-blue-600 text-white transition-colors cursor-pointer"
+        >
+          3&times;21 (cap 30)
+        </button>
+        <button
+          type="button"
+          data-h2h-scoring="3x15"
+          class="px-2.5 py-1 rounded-sm text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer"
+        >
+          3&times;15 (2027, cap 21)
+        </button>
+      </div>
+    </div>
+
+    <!-- Player A / Swap / Player B Selectors -->
+    <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 items-start">
+      <!-- Player A Combobox -->
+      <div class="space-y-1.5 relative" id="picker-a-wrap">
+        <label for="picker-a-input" class="block font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+          Player A
+        </label>
+        <input
+          id="picker-a-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Search 169 players or debutant…"
+          class="w-full rounded-sm border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+        />
+        <div
+          id="picker-a-list"
+          class="hidden absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-sm border border-neutral-200 bg-white shadow-md divide-y divide-neutral-100"
+        ></div>
+        <div id="picker-a-tier-wrap" class="hidden flex items-center gap-2 pt-1">
+          <span class="font-mono text-[11px] text-neutral-500">Debut tier prior:</span>
+          <select
+            id="picker-a-tier"
+            class="font-mono text-xs border border-neutral-300 rounded-sm px-2 py-1 bg-white text-neutral-800"
+          >
+            <option value="WC">WC / Majors (+1.2)</option>
+            <option value="S1000" selected>S1000 (+0.9)</option>
+            <option value="S500">S500 / S750 (+0.6)</option>
+            <option value="S300">S300 (+0.3)</option>
+            <option value="IC">Circuit / IC (-0.4)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Swap Button -->
+      <div class="flex md:pt-6 justify-center">
+        <button
+          type="button"
+          id="btn-swap-players"
+          title="Swap Player A and Player B"
+          class="font-mono text-xs px-2.5 py-2 border border-neutral-200 rounded-sm text-neutral-600 hover:border-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
+        >
+          &#8644;
+        </button>
+      </div>
+
+      <!-- Player B Combobox -->
+      <div class="space-y-1.5 relative" id="picker-b-wrap">
+        <label for="picker-b-input" class="block font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+          Player B
+        </label>
+        <input
+          id="picker-b-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Search 169 players or debutant…"
+          class="w-full rounded-sm border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none"
+        />
+        <div
+          id="picker-b-list"
+          class="hidden absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-sm border border-neutral-200 bg-white shadow-md divide-y divide-neutral-100"
+        ></div>
+        <div id="picker-b-tier-wrap" class="hidden flex items-center gap-2 pt-1">
+          <span class="font-mono text-[11px] text-neutral-500">Debut tier prior:</span>
+          <select
+            id="picker-b-tier"
+            class="font-mono text-xs border border-neutral-300 rounded-sm px-2 py-1 bg-white text-neutral-800"
+          >
+            <option value="WC">WC / Majors (+1.2)</option>
+            <option value="S1000" selected>S1000 (+0.9)</option>
+            <option value="S500">S500 / S750 (+0.6)</option>
+            <option value="S300">S300 (+0.3)</option>
+            <option value="IC">Circuit / IC (-0.4)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Matchup Output Area -->
+    <div id="h2h-output" class="space-y-4"></div>
+  </div>
+
+  <!-- TAB 2: TOURNAMENT BRACKET SIMULATOR -->
+  <div id="tab-panel-bracket" class="hidden p-4 sm:p-5 space-y-4">
+    <!-- Controls Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-neutral-50/70 border border-neutral-200 rounded-sm p-3">
+      <div>
+        <label for="bracket-preset" class="block font-mono text-[11px] uppercase tracking-wide text-neutral-500 mb-1">
+          Draw / Preset
+        </label>
+        <select
+          id="bracket-preset"
+          class="w-full font-mono text-xs border border-neutral-300 rounded-sm px-2.5 py-1.5 bg-white text-neutral-900"
+        >
+          <option value="wc_2025_ms">2025 Paris WC (64-Draw)</option>
+          <option value="all_england_2025_ms">2025 All England S1000 (32-Draw)</option>
+          <option value="custom_8">Custom 8-Player Mini-Bracket</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="bracket-scoring" class="block font-mono text-[11px] uppercase tracking-wide text-neutral-500 mb-1">
+          Scoring Format
+        </label>
+        <select
+          id="bracket-scoring"
+          class="w-full font-mono text-xs border border-neutral-300 rounded-sm px-2.5 py-1.5 bg-white text-neutral-900"
+        >
+          <option value="3x21">3&times;21 (Historical, cap 30)</option>
+          <option value="3x15">3&times;15 (2027 Rules, cap 21)</option>
+        </select>
+      </div>
+
+      <div id="bracket-snapshot-wrap">
+        <label for="bracket-snapshot" class="block font-mono text-[11px] uppercase tracking-wide text-neutral-500 mb-1">
+          Rating Snapshot
+        </label>
+        <select
+          id="bracket-snapshot"
+          class="w-full font-mono text-xs border border-neutral-300 rounded-sm px-2.5 py-1.5 bg-white text-neutral-900"
+        >
+          <option value="pre">Pre-Tournament Frozen (Zero-Leakage)</option>
+          <option value="latest">End-of-2025 Ratings</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="bracket-mode" class="block font-mono text-[11px] uppercase tracking-wide text-neutral-500 mb-1">
+          Simulation Engine
+        </label>
+        <select
+          id="bracket-mode"
+          class="w-full font-mono text-xs border border-neutral-300 rounded-sm px-2.5 py-1.5 bg-white text-neutral-900"
+        >
+          <option value="mc">Correlated-Skill MC (5,000 draws)</option>
+          <option value="dp">Exact O(N&sup2;) Tree DP</option>
+          <option value="pickem">Match-by-Match Pick-&rsquo;Em</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Custom 8-Player Mini-Bracket Builder -->
+    <div id="custom-8-builder" class="hidden rounded-sm border border-neutral-200 bg-neutral-50/50 p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-mono text-xs text-neutral-700 font-medium">
+          Custom 8-Player Quarterfinal Draw (4 Matchups)
+        </span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="btn-custom8-top8"
+            class="font-mono text-[11px] px-2 py-1 border border-neutral-300 rounded-sm bg-white text-neutral-700 hover:border-neutral-500 cursor-pointer"
+          >
+            Reset Top 8
+          </button>
+          <button
+            type="button"
+            id="btn-custom8-shuffle"
+            class="font-mono text-[11px] px-2 py-1 border border-neutral-300 rounded-sm bg-white text-neutral-700 hover:border-neutral-500 cursor-pointer"
+          >
+            Random Top 24
+          </button>
+        </div>
+      </div>
+      <div id="custom-8-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
+    </div>
+
+    <!-- Bracket Telemetry Strip -->
+    <div id="bracket-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+
+    <!-- Table Filter & Controls (for MC/DP modes) -->
+    <div id="bracket-table-controls" class="flex flex-wrap items-center justify-between gap-2">
+      <input
+        id="bracket-search"
+        type="text"
+        placeholder="Filter players (e.g. Victor Lai, Shi, Antonsen)…"
+        class="w-full sm:w-64 rounded-sm border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-mono text-neutral-900 focus:border-neutral-900 focus:outline-none"
+      />
+      <div class="flex items-center gap-2 font-mono text-[11px] text-neutral-500">
+        <span id="bracket-row-count"></span>
+        <button
+          type="button"
+          id="btn-bracket-show-all"
+          class="px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 cursor-pointer"
+        >
+          Show All
+        </button>
+      </div>
+    </div>
+
+    <!-- Bracket Results Output -->
+    <div id="bracket-output"></div>
+  </div>
+</section>
+
+<script>
+  import {
+    buildCustomBracketEntries,
+    buildPresetBracketEntries,
+    makeColdStartPlayer,
+    predictMatchup,
+    simulateBracketDP,
+    simulateBracketMC,
+    simulateBracketPickem,
+    type BracketPlayerResult,
+    type BracketSimResult,
+    type PickemResult,
+    type PlayerRecord,
+    type ScoringFormatKey,
+    type SimulatorBundle,
+  } from '../lib/bwf-simulator';
+
+  const root = document.getElementById('bwf-simulator-root');
+  if (root) {
+    initSimulator(root);
+  }
+
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function pct(x: number, digits = 1): string {
+    return `${(100 * x).toFixed(digits)}%`;
+  }
+
+  function signedPp(delta: number, digits = 1): string {
+    const val = delta * 100;
+    const sign = val > 0.005 ? '+' : '';
+    return `${sign}${val.toFixed(digits)} pp`;
+  }
+
+  async function initSimulator(container: HTMLElement): Promise<void> {
+    const dataUrl = container.dataset.url!;
+    const metaEl = container.querySelector<HTMLElement>('#bwf-sim-meta')!;
+    const loadingEl = container.querySelector<HTMLElement>('#bwf-sim-loading')!;
+    const errorEl = container.querySelector<HTMLElement>('#bwf-sim-error')!;
+    const panelH2h = container.querySelector<HTMLElement>('#tab-panel-h2h')!;
+    const panelBracket = container.querySelector<HTMLElement>('#tab-panel-bracket')!;
+
+    let bundle: SimulatorBundle;
+    try {
+      const resp = await fetch(dataUrl);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      bundle = (await resp.json()) as SimulatorBundle;
+    } catch (err) {
+      loadingEl.classList.add('hidden');
+      errorEl.textContent = `Could not load simulator data (${err instanceof Error ? err.message : 'network error'}).`;
+      errorEl.classList.remove('hidden');
+      return;
+    }
+
+    loadingEl.classList.add('hidden');
+    metaEl.textContent = `${bundle.metadata.n_players} players · ${bundle.metadata.n_h2h_pairs.toLocaleString()} H2H pairs · client-side exact Markov DP & correlated MC`;
+
+    const playersById = new Map<number, PlayerRecord>(bundle.players.map((p) => [p.id, p]));
+    const sortedPlayers = [...bundle.players].sort((a, b) => b.mu - a.mu);
+
+    // --- State ---
+    let activeTab: 'h2h' | 'bracket' = 'h2h';
+    let h2hScoring: ScoringFormatKey = '3x21';
+    let playerAId = 5037682; // SHI Yu Qi
+    let playerBId = 5032471; // Kunlavut VITIDSARN
+    let coldTierA = 'S1000';
+    let coldTierB = 'S1000';
+
+    let bracketPreset: 'wc_2025_ms' | 'all_england_2025_ms' | 'custom_8' = 'wc_2025_ms';
+    let bracketScoring: ScoringFormatKey = '3x21';
+    let bracketSnapshot: 'pre' | 'latest' = 'pre';
+    let bracketMode: 'mc' | 'dp' | 'pickem' = 'mc';
+    let bracketSearch = '';
+    let bracketShowAll = false;
+    let bracketSortCol: 'champ' | 'final' | 'sf' | 'qf' | 'r16' | 'mu' | 'seed' | 'delta' = 'champ';
+    let bracketSortAsc = false;
+
+    // Standard 8-player seeded ordering: (0v1)=1v8, (2v3)=4v5, (4v5)=3v6, (6v7)=2v7
+    const defaultTop8 = () => {
+      const top = sortedPlayers.slice(0, 8);
+      return [top[0], top[7], top[3], top[4], top[2], top[5], top[1], top[6]].map((p) => p.id);
+    };
+    let custom8Ids: number[] = defaultTop8();
+
+    // --- Tab Switching ---
+    const tabBtns = container.querySelectorAll<HTMLButtonElement>('[data-tab]');
+    function setTab(next: 'h2h' | 'bracket') {
+      activeTab = next;
+      tabBtns.forEach((btn) => {
+        const isActive = btn.dataset.tab === next;
+        btn.setAttribute('aria-selected', String(isActive));
+        btn.classList.toggle('bg-neutral-900', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('text-neutral-600', !isActive);
+      });
+      panelH2h.classList.toggle('hidden', next !== 'h2h');
+      panelBracket.classList.toggle('hidden', next !== 'bracket');
+      if (next === 'bracket') renderBracket();
+    }
+    tabBtns.forEach((btn) =>
+      btn.addEventListener('click', () => setTab(btn.dataset.tab as 'h2h' | 'bracket'))
+    );
+
+    // --- Searchable Player Picker Factory ---
+    function setupPicker(side: 'a' | 'b') {
+      const input = container.querySelector<HTMLInputElement>(`#picker-${side}-input`)!;
+      const list = container.querySelector<HTMLElement>(`#picker-${side}-list`)!;
+      const tierWrap = container.querySelector<HTMLElement>(`#picker-${side}-tier-wrap`)!;
+      const tierSelect = container.querySelector<HTMLSelectElement>(`#picker-${side}-tier`)!;
+
+      const getId = () => (side === 'a' ? playerAId : playerBId);
+      const getTier = () => (side === 'a' ? coldTierA : coldTierB);
+
+      function syncInputDisplay() {
+        const id = getId();
+        if (id === -1) {
+          input.value = `Unseen Cold-Start Debutant (${getTier()})`;
+          tierWrap.classList.remove('hidden');
+        } else {
+          const p = playersById.get(id);
+          input.value = p ? `${p.name} (${p.assoc})` : '';
+          tierWrap.classList.add('hidden');
+        }
+      }
+
+      function renderList(query: string) {
+        const q = query.trim().toLowerCase();
+        const matches = sortedPlayers
+          .filter(
+            (p) =>
+              !q ||
+              p.name.toLowerCase().includes(q) ||
+              p.assoc.toLowerCase().includes(q) ||
+              (p.rank != null && `#${p.rank}`.includes(q))
+          )
+          .slice(0, 40);
+
+        const coldOptionHtml = `
+          <button type="button" data-pick-id="-1"
+            class="w-full text-left px-3 py-2 text-xs hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer bg-amber-50/40">
+            <div>
+              <span class="font-medium text-amber-900">Unseen Cold-Start Debutant</span>
+              <span class="block font-mono text-[10px] text-amber-700">Bayesian tier prior &middot; &sigma; = ${bundle.model.sigma_max.toFixed(2)}</span>
+            </div>
+            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-800">COLD</span>
+          </button>
+        `;
+
+        const rowsHtml = matches
+          .map(
+            (p) => `
+          <button type="button" data-pick-id="${p.id}"
+            class="w-full text-left px-3 py-1.5 text-xs hover:bg-neutral-100 flex items-center justify-between gap-2 cursor-pointer">
+            <div class="truncate">
+              <span class="font-medium text-neutral-900">${escapeHtml(p.name)}</span>
+              <span class="text-neutral-500 ml-1">${escapeHtml(p.assoc)}</span>
+            </div>
+            <span class="font-mono text-[11px] text-neutral-500 shrink-0">
+              ${p.rank != null ? `#${p.rank} · ` : ''}&mu; ${p.mu.toFixed(2)}
+            </span>
+          </button>
+        `
+          )
+          .join('');
+
+        list.innerHTML =
+          coldOptionHtml +
+          (rowsHtml ||
+            '<div class="px-3 py-2 font-mono text-xs text-neutral-400">No matching players</div>');
+
+        list.querySelectorAll<HTMLButtonElement>('[data-pick-id]').forEach((btn) => {
+          btn.addEventListener('mousedown', (ev) => {
+            ev.preventDefault();
+            const picked = Number(btn.dataset.pickId);
+            if (side === 'a') playerAId = picked;
+            else playerBId = picked;
+            list.classList.add('hidden');
+            syncInputDisplay();
+            renderH2H();
+          });
+        });
+      }
+
+      input.addEventListener('focus', () => {
+        input.select();
+        renderList('');
+        list.classList.remove('hidden');
+      });
+      input.addEventListener('input', () => {
+        renderList(input.value);
+        list.classList.remove('hidden');
+      });
+      input.addEventListener('blur', () => {
+        setTimeout(() => {
+          list.classList.add('hidden');
+          syncInputDisplay();
+        }, 120);
+      });
+      tierSelect.addEventListener('change', () => {
+        if (side === 'a') coldTierA = tierSelect.value;
+        else coldTierB = tierSelect.value;
+        syncInputDisplay();
+        renderH2H();
+      });
+
+      return { syncInputDisplay };
+    }
+
+    const pickerA = setupPicker('a');
+    const pickerB = setupPicker('b');
+
+    // Swap players
+    container.querySelector<HTMLButtonElement>('#btn-swap-players')!.addEventListener('click', () => {
+      [playerAId, playerBId] = [playerBId, playerAId];
+      [coldTierA, coldTierB] = [coldTierB, coldTierA];
+      (container.querySelector<HTMLSelectElement>('#picker-a-tier')!).value = coldTierA;
+      (container.querySelector<HTMLSelectElement>('#picker-b-tier')!).value = coldTierB;
+      pickerA.syncInputDisplay();
+      pickerB.syncInputDisplay();
+      renderH2H();
+    });
+
+    // H2H Presets
+    container.querySelectorAll<HTMLButtonElement>('[data-h2h-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.h2hPreset;
+        if (key === 'shi-vitidsarn') {
+          playerAId = 5037682;
+          playerBId = 5032471;
+        } else if (key === 'shi-lai') {
+          playerAId = 5037682;
+          playerBId = 5006581;
+        } else if (key === 'shi-cold') {
+          playerAId = 5037682;
+          playerBId = -1;
+          coldTierB = 'S1000';
+          (container.querySelector<HTMLSelectElement>('#picker-b-tier')!).value = 'S1000';
+        } else if (key === 'axelsen-antonsen') {
+          playerAId = 5048888;
+          playerBId = 5008822;
+        }
+        pickerA.syncInputDisplay();
+        pickerB.syncInputDisplay();
+        renderH2H();
+      });
+    });
+
+    // H2H Scoring Toggle
+    const h2hScoringBtns = container.querySelectorAll<HTMLButtonElement>('[data-h2h-scoring]');
+    function setH2HScoring(fmt: ScoringFormatKey) {
+      h2hScoring = fmt;
+      h2hScoringBtns.forEach((btn) => {
+        const active = btn.dataset.h2hScoring === fmt;
+        const activeColor = fmt === '3x21' ? 'bg-blue-600' : 'bg-amber-600';
+        btn.classList.remove('bg-blue-600', 'bg-amber-600', 'text-white', 'text-neutral-600');
+        if (active) {
+          btn.classList.add(activeColor, 'text-white');
+        } else {
+          btn.classList.add('text-neutral-600');
+        }
+      });
+      renderH2H();
+    }
+    h2hScoringBtns.forEach((btn) =>
+      btn.addEventListener('click', () => setH2HScoring(btn.dataset.h2hScoring as ScoringFormatKey))
+    );
+
+    function resolvePlayer(id: number, coldTier: string): PlayerRecord {
+      if (id === -1) return makeColdStartPlayer(bundle.model, coldTier);
+      return playersById.get(id) ?? sortedPlayers[0];
+    }
+
+    function renderH2H(): void {
+      const out = container.querySelector<HTMLElement>('#h2h-output')!;
+      const pA = resolvePlayer(playerAId, coldTierA);
+      const pB = resolvePlayer(playerBId, coldTierB);
+
+      const predActive = predictMatchup(pA, pB, {
+        model: bundle.model,
+        h2hMap: bundle.h2h,
+        scoring: h2hScoring,
+      });
+      const altFmt: ScoringFormatKey = h2hScoring === '3x21' ? '3x15' : '3x21';
+      const predAlt = predictMatchup(pA, pB, {
+        model: bundle.model,
+        h2hMap: bundle.h2h,
+        scoring: altFmt,
+      });
+
+      const pred21 = h2hScoring === '3x21' ? predActive : predAlt;
+      const pred15 = h2hScoring === '3x15' ? predActive : predAlt;
+      const deltaWinVsAlt = predActive.p_win - predAlt.p_win;
+      const deltaRalliesVsAlt = predActive.expected_rallies - predAlt.expected_rallies;
+      const accentBar = h2hScoring === '3x21' ? 'bg-blue-600' : 'bg-amber-600';
+      const accentText = h2hScoring === '3x21' ? 'text-blue-700' : 'text-amber-700';
+
+      const coldBadge =
+        predActive.cold_start_tag === 'established'
+          ? '<span class="px-1.5 py-0.5 rounded-sm bg-neutral-100 text-neutral-700">Established</span>'
+          : `<span class="px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-800">${
+              predActive.cold_start_tag === 'full_cold_start' ? 'Full Cold-Start' : 'Partial Cold-Start'
+            }</span>`;
+
+      const ciLeft = (predActive.p_win_ci_low * 100).toFixed(2);
+      const ciWidth = Math.max(0.5, (predActive.p_win_ci_high - predActive.p_win_ci_low) * 100).toFixed(2);
+      const pointLeft = (predActive.p_win * 100).toFixed(2);
+
+      const scoreBars = [
+        { label: `${pA.name.split(' ')[0]} 2–0`, prob: predActive.p_2_0, color: accentBar },
+        { label: `${pA.name.split(' ')[0]} 2–1`, prob: predActive.p_2_1, color: h2hScoring === '3x21' ? 'bg-blue-400' : 'bg-amber-400' },
+        { label: `${pB.name.split(' ')[0]} 2–1`, prob: predActive.p_1_2, color: 'bg-neutral-400' },
+        { label: `${pB.name.split(' ')[0]} 2–0`, prob: predActive.p_0_2, color: 'bg-neutral-700' },
+      ];
+
+      out.innerHTML = `
+        <!-- Main Win Probability & 90% CI Visual -->
+        <div class="rounded-sm border border-neutral-200 bg-neutral-50/50 p-4 space-y-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <div class="text-xs font-mono text-neutral-500">${escapeHtml(pA.name)}</div>
+              <div class="font-mono text-2xl font-medium ${accentText} tabular-nums">
+                ${pct(predActive.p_win, 1)}
+              </div>
+            </div>
+            <div class="text-center font-mono text-[11px] text-neutral-500 space-y-1">
+              <div>${coldBadge}</div>
+              <div>
+                ${h2hScoring === '3x15' ? 'vs 3&times;21:' : 'vs 3&times;15:'}
+                <span class="text-neutral-800 font-medium">${signedPp(deltaWinVsAlt, 2)}</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-xs font-mono text-neutral-500">${escapeHtml(pB.name)}</div>
+              <div class="font-mono text-2xl font-medium text-neutral-800 tabular-nums">
+                ${pct(1 - predActive.p_win, 1)}
+              </div>
+            </div>
+          </div>
+
+          <!-- Split Probability Bar -->
+          <div class="h-3 w-full rounded-sm overflow-hidden bg-neutral-200 flex">
+            <div class="${accentBar} h-full transition-all duration-200" style="width: ${pointLeft}%"></div>
+            <div class="bg-neutral-700 h-full flex-1"></div>
+          </div>
+
+          <!-- 90% Credible Interval Track -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between font-mono text-[11px] text-neutral-500">
+              <span>90% Credible Interval (epistemic &sigma;<sub>diff</sub> = ${predActive.sigma_diff.toFixed(2)})</span>
+              <span class="text-neutral-800 tabular-nums">[${pct(predActive.p_win_ci_low, 1)}, ${pct(predActive.p_win_ci_high, 1)}]</span>
+            </div>
+            <div class="relative h-4 w-full rounded-sm bg-white border border-neutral-200">
+              <div class="absolute top-0 bottom-0 left-1/2 w-px bg-neutral-300"></div>
+              <div class="absolute top-1 bottom-1 rounded-sm ${h2hScoring === '3x21' ? 'bg-blue-200/80 border border-blue-400' : 'bg-amber-200/80 border border-amber-400'}"
+                style="left: ${ciLeft}%; width: ${ciWidth}%;"></div>
+              <div class="absolute top-0.5 bottom-0.5 w-1 -ml-0.5 rounded-full ${accentBar}"
+                style="left: ${pointLeft}%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="rounded-sm border border-neutral-200 p-3">
+            <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Per-Rally p<sub>ij</sub></div>
+            <div class="mt-1 font-mono text-base font-medium text-neutral-900 tabular-nums">${pct(predActive.p_rally, 2)}</div>
+            <div class="font-mono text-[10px] text-neutral-500 mt-0.5">Single-game: ${pct(predActive.p_game, 1)}</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 p-3">
+            <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">3-Set Probability</div>
+            <div class="mt-1 font-mono text-base font-medium text-neutral-900 tabular-nums">${pct(predActive.p_three_sets, 1)}</div>
+            <div class="font-mono text-[10px] text-neutral-500 mt-0.5">3&times;21: ${pct(pred21.p_three_sets, 1)} &rarr; 3&times;15: ${pct(pred15.p_three_sets, 1)}</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 p-3">
+            <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Expected Rallies</div>
+            <div class="mt-1 font-mono text-base font-medium text-neutral-900 tabular-nums">${predActive.expected_rallies.toFixed(1)}</div>
+            <div class="font-mono text-[10px] text-neutral-500 mt-0.5">${deltaRalliesVsAlt >= 0 ? '+' : ''}${deltaRalliesVsAlt.toFixed(1)} vs ${altFmt}</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 p-3">
+            <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Historical H2H</div>
+            <div class="mt-1 font-mono text-base font-medium text-neutral-900 tabular-nums">${predActive.h2h[0]} &ndash; ${predActive.h2h[1]}</div>
+            <div class="font-mono text-[10px] text-neutral-500 mt-0.5">Shrunk (&kappa;=2): ${predActive.feature_vector.h2h_shrunk_diff >= 0 ? '+' : ''}${predActive.feature_vector.h2h_shrunk_diff.toFixed(2)}</div>
+          </div>
+        </div>
+
+        <!-- Set-Score Breakdown & Player Rating Telemetry -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="rounded-sm border border-neutral-200 p-3.5 space-y-2">
+            <div class="font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+              Exact Set-Score Distribution (${h2hScoring})
+            </div>
+            <div class="space-y-2">
+              ${scoreBars
+                .map(
+                  (row) => `
+                <div class="grid grid-cols-[96px_1fr_44px] items-center gap-2 font-mono text-xs">
+                  <span class="truncate text-neutral-700">${escapeHtml(row.label)}</span>
+                  <div class="h-2 rounded-sm bg-neutral-100 overflow-hidden">
+                    <div class="${row.color} h-full" style="width: ${(row.prob * 100).toFixed(1)}%"></div>
+                  </div>
+                  <span class="text-right tabular-nums text-neutral-800">${pct(row.prob, 1)}</span>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="rounded-sm border border-neutral-200 p-3.5 space-y-2">
+            <div class="font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+              Tier 2 Latent Skill &amp; Form Telemetry
+            </div>
+            <table class="w-full font-mono text-xs">
+              <thead>
+                <tr class="text-left text-[10px] text-neutral-400 border-b border-neutral-100">
+                  <th class="pb-1 font-normal">Player</th>
+                  <th class="pb-1 font-normal text-right">&mu; &plusmn; &sigma;</th>
+                  <th class="pb-1 font-normal text-right">EMA Pt%</th>
+                  <th class="pb-1 font-normal text-right">Matches</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-neutral-100">
+                ${[pA, pB]
+                  .map(
+                    (p) => `
+                  <tr>
+                    <td class="py-1.5 pr-2 truncate max-w-[130px] text-neutral-900">${escapeHtml(p.name)}</td>
+                    <td class="py-1.5 text-right tabular-nums text-neutral-800">${p.mu.toFixed(2)} &plusmn; ${p.sigma.toFixed(2)}</td>
+                    <td class="py-1.5 text-right tabular-nums text-neutral-600">${pct(p.recent_ps, 1)}</td>
+                    <td class="py-1.5 text-right tabular-nums text-neutral-500">${p.n_matches}</td>
+                  </tr>
+                `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+            <div class="pt-1 font-mono text-[10px] text-neutral-500 flex justify-between border-t border-neutral-100">
+              <span>&Delta;&mu; = ${predActive.feature_vector.mu_diff >= 0 ? '+' : ''}${predActive.feature_vector.mu_diff.toFixed(2)}</span>
+              <span>z<sub>skill</sub> = ${predActive.feature_vector.z_skill >= 0 ? '+' : ''}${predActive.feature_vector.z_skill.toFixed(2)}</span>
+              <span>&Delta;3&times;15 = ${signedPp(pred15.p_win - pred21.p_win, 2)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- Bracket Controls ---
+    const presetSel = container.querySelector<HTMLSelectElement>('#bracket-preset')!;
+    const scoringSel = container.querySelector<HTMLSelectElement>('#bracket-scoring')!;
+    const snapshotSel = container.querySelector<HTMLSelectElement>('#bracket-snapshot')!;
+    const snapshotWrap = container.querySelector<HTMLElement>('#bracket-snapshot-wrap')!;
+    const modeSel = container.querySelector<HTMLSelectElement>('#bracket-mode')!;
+    const custom8Wrap = container.querySelector<HTMLElement>('#custom-8-builder')!;
+    const custom8Grid = container.querySelector<HTMLElement>('#custom-8-grid')!;
+    const searchInput = container.querySelector<HTMLInputElement>('#bracket-search')!;
+    const showAllBtn = container.querySelector<HTMLButtonElement>('#btn-bracket-show-all')!;
+    const tableControls = container.querySelector<HTMLElement>('#bracket-table-controls')!;
+
+    function renderCustom8Selectors() {
+      const optionsHtml = sortedPlayers
+        .map(
+          (p) =>
+            `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.assoc)}, &mu; ${p.mu.toFixed(2)})</option>`
+        )
+        .join('');
+
+      custom8Grid.innerHTML = [0, 1, 2, 3]
+        .map(
+          (qfIdx) => `
+          <div class="rounded-sm border border-neutral-200 bg-white p-2 space-y-1.5">
+            <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-400">QF ${qfIdx + 1}</div>
+            <select data-c8-slot="${2 * qfIdx}" class="w-full font-mono text-[11px] border border-neutral-200 rounded-sm px-1.5 py-1 bg-white text-neutral-900">
+              ${optionsHtml}
+            </select>
+            <select data-c8-slot="${2 * qfIdx + 1}" class="w-full font-mono text-[11px] border border-neutral-200 rounded-sm px-1.5 py-1 bg-white text-neutral-900">
+              ${optionsHtml}
+            </select>
+          </div>
+        `
+        )
+        .join('');
+
+      custom8Grid.querySelectorAll<HTMLSelectElement>('[data-c8-slot]').forEach((sel) => {
+        const idx = Number(sel.dataset.c8Slot);
+        sel.value = String(custom8Ids[idx]);
+        sel.addEventListener('change', () => {
+          custom8Ids[idx] = Number(sel.value);
+          renderBracket();
+        });
+      });
+    }
+
+    container.querySelector<HTMLButtonElement>('#btn-custom8-top8')!.addEventListener('click', () => {
+      custom8Ids = defaultTop8();
+      renderCustom8Selectors();
+      renderBracket();
+    });
+    container.querySelector<HTMLButtonElement>('#btn-custom8-shuffle')!.addEventListener('click', () => {
+      const pool = sortedPlayers.slice(0, 24).map((p) => p.id);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      custom8Ids = pool.slice(0, 8);
+      renderCustom8Selectors();
+      renderBracket();
+    });
+
+    presetSel.addEventListener('change', () => {
+      bracketPreset = presetSel.value as typeof bracketPreset;
+      bracketShowAll = bracketPreset === 'custom_8';
+      snapshotWrap.classList.toggle('opacity-40', bracketPreset === 'custom_8');
+      snapshotSel.disabled = bracketPreset === 'custom_8';
+      custom8Wrap.classList.toggle('hidden', bracketPreset !== 'custom_8');
+      if (bracketPreset === 'custom_8' && custom8Grid.children.length === 0) {
+        renderCustom8Selectors();
+      }
+      renderBracket();
+    });
+    scoringSel.addEventListener('change', () => {
+      bracketScoring = scoringSel.value as ScoringFormatKey;
+      renderBracket();
+    });
+    snapshotSel.addEventListener('change', () => {
+      bracketSnapshot = snapshotSel.value as 'pre' | 'latest';
+      renderBracket();
+    });
+    modeSel.addEventListener('change', () => {
+      bracketMode = modeSel.value as typeof bracketMode;
+      renderBracket();
+    });
+    searchInput.addEventListener('input', () => {
+      bracketSearch = searchInput.value;
+      renderBracket();
+    });
+    showAllBtn.addEventListener('click', () => {
+      bracketShowAll = !bracketShowAll;
+      renderBracket();
+    });
+
+    function actualBadge(stageIdx: number | null, stageLabels: string[]): string {
+      if (stageIdx === null) return '<span class="text-neutral-300">&mdash;</span>';
+      const label = stageLabels[stageIdx] ?? String(stageIdx);
+      const maxStage = stageLabels.length - 1;
+      if (stageIdx === maxStage) {
+        return `<span class="px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-900 font-medium">&#9733; ${label}</span>`;
+      }
+      if (stageIdx === maxStage - 1) {
+        return `<span class="px-1.5 py-0.5 rounded-sm bg-neutral-200 text-neutral-900 font-medium">${label}</span>`;
+      }
+      if (stageIdx === maxStage - 2) {
+        return `<span class="px-1.5 py-0.5 rounded-sm bg-orange-50 text-orange-800 border border-orange-200">${label}</span>`;
+      }
+      return `<span class="text-neutral-500">${label}</span>`;
+    }
+
+    function renderBracket(): void {
+      const summaryEl = container.querySelector<HTMLElement>('#bracket-summary')!;
+      const outputEl = container.querySelector<HTMLElement>('#bracket-output')!;
+      const rowCountEl = container.querySelector<HTMLElement>('#bracket-row-count')!;
+
+      let entries;
+      let h2hMap = bundle.h2h;
+      let hostCountry: string | null = null;
+      let tournamentDay: number | null = null;
+      let applyDrift = false;
+      let includeRest = false;
+      let stageLabels: string[] | undefined;
+
+      if (bracketPreset === 'custom_8') {
+        const players = custom8Ids.map((id) => playersById.get(id) ?? sortedPlayers[0]);
+        entries = buildCustomBracketEntries(players);
+        stageLabels = ['QF', 'SF', 'Final', 'Champion'];
+      } else {
+        const preset = bundle.preset_draws[bracketPreset];
+        const resolved = buildPresetBracketEntries(preset, bundle, bracketSnapshot);
+        entries = resolved.entries;
+        h2hMap = resolved.h2hMap;
+        hostCountry = preset.country;
+        tournamentDay = resolved.tournamentDay;
+        applyDrift = resolved.applyDrift;
+        includeRest = resolved.includeRest;
+        stageLabels = preset.stage_labels;
+      }
+
+      const commonOpts = {
+        model: bundle.model,
+        h2hMap,
+        scoring: bracketScoring,
+        hostCountry,
+        tournamentDay,
+        applyDrift,
+        includeRest,
+        stageLabels,
+        nSims: 5000,
+        seed: 20250825,
+      };
+
+      if (bracketMode === 'pickem') {
+        tableControls.classList.add('hidden');
+        const pickem: PickemResult = simulateBracketPickem(entries, commonOpts);
+        const finalM = pickem.final_match;
+        const runnerUp =
+          finalM && finalM.winner
+            ? finalM.player_a?.id === finalM.winner.id
+              ? finalM.player_b
+              : finalM.player_a
+            : null;
+        const totalExpectedRallies = pickem.rounds
+          .flat()
+          .reduce((acc, m) => acc + m.expected_rallies, 0);
+
+        summaryEl.innerHTML = `
+          <div class="rounded-sm border border-neutral-200 p-2.5">
+            <div class="font-mono text-[10px] uppercase text-neutral-500">Predicted Champion</div>
+            <div class="font-mono text-xs font-medium text-neutral-900 mt-0.5 truncate">${escapeHtml(pickem.champion?.name ?? '—')}</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 p-2.5">
+            <div class="font-mono text-[10px] uppercase text-neutral-500">Predicted Finalist</div>
+            <div class="font-mono text-xs font-medium text-neutral-900 mt-0.5 truncate">${escapeHtml(runnerUp?.name ?? '—')}</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 p-2.5">
+            <div class="font-mono text-[10px] uppercase text-neutral-500">Final Win Prob</div>
+            <div class="font-mono text-xs font-medium text-blue-700 mt-0.5 tabular-nums">${finalM ? pct(finalM.p_win_winner, 1) : '—'} (${finalM ? finalM.expected_rallies.toFixed(0) : '0'} rallies)</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 p-2.5">
+            <div class="font-mono text-[10px] uppercase text-neutral-500">Pick-&rsquo;Em Compute</div>
+            <div class="font-mono text-xs font-medium text-neutral-900 mt-0.5 tabular-nums">${pickem.elapsed_ms.toFixed(1)} ms (${Math.round(totalExpectedRallies).toLocaleString()} rallies)</div>
+          </div>
+        `;
+
+        const totalRounds = pickem.rounds.length;
+        const lateStart = Math.max(0, totalRounds - 3); // QF, SF, Final
+
+        const renderMatchCard = (m: PickemResult['rounds'][number][number]) => {
+          if (m.is_bye) {
+            return `
+              <div class="rounded-sm border border-dashed border-neutral-200 px-2.5 py-2 font-mono text-[11px] text-neutral-500">
+                ${escapeHtml(m.winner?.name ?? 'BYE')} <span class="text-neutral-400">advances (BYE)</span>
+              </div>
+            `;
+          }
+          const aWon = m.winner?.id === m.player_a?.id;
+          return `
+            <div class="rounded-sm border border-neutral-200 bg-white px-2.5 py-2 space-y-1">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="truncate ${aWon ? 'font-semibold text-neutral-950' : 'text-neutral-500'}">
+                  ${m.player_a?.seed ? `<span class="font-mono text-[10px] text-neutral-400 mr-1">[${m.player_a.seed}]</span>` : ''}${escapeHtml(m.player_a?.name ?? '—')}
+                </span>
+                ${aWon ? `<span class="font-mono text-[11px] text-blue-700 shrink-0 tabular-nums">${pct(m.p_win_winner, 1)}</span>` : ''}
+              </div>
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="truncate ${!aWon ? 'font-semibold text-neutral-950' : 'text-neutral-500'}">
+                  ${m.player_b?.seed ? `<span class="font-mono text-[10px] text-neutral-400 mr-1">[${m.player_b.seed}]</span>` : ''}${escapeHtml(m.player_b?.name ?? '—')}
+                </span>
+                ${!aWon ? `<span class="font-mono text-[11px] text-blue-700 shrink-0 tabular-nums">${pct(m.p_win_winner, 1)}</span>` : ''}
+              </div>
+              <div class="font-mono text-[10px] text-neutral-400 border-t border-neutral-100 pt-1 flex justify-between">
+                <span>p<sub>rally</sub> ${pct(m.p_rally_winner, 1)}</span>
+                <span>~${m.expected_rallies.toFixed(0)} rallies</span>
+              </div>
+            </div>
+          `;
+        };
+
+        const lateRoundsHtml = pickem.rounds
+          .slice(lateStart)
+          .map(
+            (matches) => `
+            <div class="space-y-2">
+              <div class="font-mono text-[11px] uppercase tracking-wide text-neutral-500 border-b border-neutral-200 pb-1">
+                ${escapeHtml(matches[0]?.round_label ?? '')}
+              </div>
+              <div class="space-y-2">
+                ${matches.map(renderMatchCard).join('')}
+              </div>
+            </div>
+          `
+          )
+          .join('');
+
+        const earlyRoundsHtml = pickem.rounds
+          .slice(0, lateStart)
+          .reverse()
+          .map(
+            (matches) => `
+            <details class="rounded-sm border border-neutral-200 bg-neutral-50/40">
+              <summary class="cursor-pointer px-3 py-2 font-mono text-xs text-neutral-700 hover:text-neutral-950">
+                ${escapeHtml(matches[0]?.round_label ?? '')} (${matches.length} matchups)
+              </summary>
+              <div class="p-3 pt-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                ${matches.map(renderMatchCard).join('')}
+              </div>
+            </details>
+          `
+          )
+          .join('');
+
+        outputEl.innerHTML = `
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
+              ${lateRoundsHtml}
+            </div>
+            ${earlyRoundsHtml ? `<div class="space-y-2">${earlyRoundsHtml}</div>` : ''}
+          </div>
+        `;
+        return;
+      }
+
+      // MC or DP Mode: run active scoring + paired 3x21 baseline for delta comparison
+      tableControls.classList.remove('hidden');
+      const runFn = bracketMode === 'mc' ? simulateBracketMC : simulateBracketDP;
+      const sim: BracketSimResult = runFn(entries, commonOpts);
+      const simBaseline: BracketSimResult =
+        bracketScoring === '3x21'
+          ? sim
+          : runFn(entries, { ...commonOpts, scoring: '3x21' });
+      const sim3x15: BracketSimResult =
+        bracketScoring === '3x15'
+          ? sim
+          : runFn(entries, { ...commonOpts, scoring: '3x15' });
+
+      const R = sim.stage_labels.length - 1;
+      const baseById = new Map<number, BracketPlayerResult>(
+        simBaseline.players.map((p) => [p.id, p])
+      );
+      const s15ById = new Map<number, BracketPlayerResult>(
+        sim3x15.players.map((p) => [p.id, p])
+      );
+      const s21ById = new Map<number, BracketPlayerResult>(
+        (bracketScoring === '3x21' ? sim : simBaseline).players.map((p) => [p.id, p])
+      );
+
+      const topFav = [...sim.players].sort((a, b) => b.stage_probs[R] - a.stage_probs[R])[0];
+      const deltaH = sim.champion_entropy_bits - simBaseline.champion_entropy_bits;
+      const rallyPctDelta =
+        simBaseline.expected_total_rallies > 0
+          ? ((sim.expected_total_rallies - simBaseline.expected_total_rallies) /
+              simBaseline.expected_total_rallies) *
+            100
+          : 0;
+
+      summaryEl.innerHTML = `
+        <div class="rounded-sm border border-neutral-200 p-2.5">
+          <div class="font-mono text-[10px] uppercase text-neutral-500">Title Favorite (${bracketScoring})</div>
+          <div class="font-mono text-xs font-medium text-neutral-900 mt-0.5 truncate">
+            ${escapeHtml(topFav?.name ?? '—')} <span class="${bracketScoring === '3x21' ? 'text-blue-700' : 'text-amber-700'}">${topFav ? pct(topFav.stage_probs[R], 1) : ''}</span>
+          </div>
+        </div>
+        <div class="rounded-sm border border-neutral-200 p-2.5">
+          <div class="font-mono text-[10px] uppercase text-neutral-500">Champion Entropy</div>
+          <div class="font-mono text-xs font-medium text-neutral-900 mt-0.5 tabular-nums">
+            ${sim.champion_entropy_bits.toFixed(2)} bits
+            ${bracketScoring === '3x15' ? `<span class="text-amber-700">(${deltaH >= 0 ? '+' : ''}${deltaH.toFixed(2)})</span>` : ''}
+          </div>
+        </div>
+        <div class="rounded-sm border border-neutral-200 p-2.5">
+          <div class="font-mono text-[10px] uppercase text-neutral-500">Exp. Bracket Rallies</div>
+          <div class="font-mono text-xs font-medium text-neutral-900 mt-0.5 tabular-nums">
+            ${Math.round(sim.expected_total_rallies).toLocaleString()}
+            ${bracketScoring === '3x15' ? `<span class="text-amber-700">(${rallyPctDelta.toFixed(1)}%)</span>` : ''}
+          </div>
+        </div>
+        <div class="rounded-sm border border-neutral-200 p-2.5">
+          <div class="font-mono text-[10px] uppercase text-neutral-500">Client Runtime</div>
+          <div class="font-mono text-xs font-medium text-neutral-900 mt-0.5 tabular-nums">
+            ${sim.elapsed_ms.toFixed(1)} ms ${sim.mode === 'mc' ? `(${sim.n_sims?.toLocaleString()} draws)` : '(Exact DP)'}
+          </div>
+        </div>
+      `;
+
+      // Determine stage indices to display
+      const hasR16 = R >= 4;
+      const hasQF = R >= 3;
+      const idxR16 = R - 4;
+      const idxQF = R - 3;
+      const idxSF = R - 2;
+      const idxFinal = R - 1;
+      const idxChamp = R;
+      const showActual = bracketPreset !== 'custom_8';
+
+      const getDelta3x15 = (p: BracketPlayerResult) =>
+        (s15ById.get(p.id)?.stage_probs[R] ?? 0) - (s21ById.get(p.id)?.stage_probs[R] ?? 0);
+
+      // Filter & Sort
+      const q = bracketSearch.trim().toLowerCase();
+      let rows = sim.players.filter(
+        (p) => !q || p.name.toLowerCase().includes(q) || p.assoc.toLowerCase().includes(q)
+      );
+
+      rows.sort((a, b) => {
+        let diff = 0;
+        if (bracketSortCol === 'champ') diff = b.stage_probs[idxChamp] - a.stage_probs[idxChamp];
+        else if (bracketSortCol === 'final') diff = b.stage_probs[idxFinal] - a.stage_probs[idxFinal];
+        else if (bracketSortCol === 'sf') diff = b.stage_probs[idxSF] - a.stage_probs[idxSF];
+        else if (bracketSortCol === 'qf' && hasQF) diff = b.stage_probs[idxQF] - a.stage_probs[idxQF];
+        else if (bracketSortCol === 'r16' && hasR16) diff = b.stage_probs[idxR16] - a.stage_probs[idxR16];
+        else if (bracketSortCol === 'mu') diff = b.mu - a.mu;
+        else if (bracketSortCol === 'seed') diff = (a.seed ?? 999) - (b.seed ?? 999);
+        else if (bracketSortCol === 'delta') diff = getDelta3x15(b) - getDelta3x15(a);
+        return bracketSortAsc ? -diff : diff;
+      });
+
+      const totalFiltered = rows.length;
+      const visibleLimit = bracketShowAll || q ? rows.length : 16;
+      const shownRows = rows.slice(0, visibleLimit);
+
+      rowCountEl.textContent = `Showing ${shownRows.length} of ${totalFiltered}`;
+      showAllBtn.classList.toggle('hidden', totalFiltered <= 16 || Boolean(q));
+      showAllBtn.textContent = bracketShowAll ? 'Top 16' : `Show All (${totalFiltered})`;
+
+      const thSort = (col: typeof bracketSortCol, label: string, align = 'text-right') => {
+        const active = bracketSortCol === col;
+        const arrow = active ? (bracketSortAsc ? ' ▲' : ' ▼') : '';
+        return `<th class="py-2 px-2 font-normal ${align}">
+          <button type="button" data-sort-col="${col}" class="cursor-pointer hover:text-neutral-950 ${active ? 'text-neutral-950 font-medium' : 'text-neutral-500'}">
+            ${label}${arrow}
+          </button>
+        </th>`;
+      };
+
+      const cellProb = (val: number, highlight = false) => {
+        const bgOpacity = Math.min(0.28, val * 0.42);
+        const bg =
+          highlight && val > 0.01
+            ? bracketScoring === '3x21'
+              ? `background: rgba(37, 99, 235, ${bgOpacity.toFixed(3)});`
+              : `background: rgba(217, 119, 6, ${bgOpacity.toFixed(3)});`
+            : '';
+        return `<td class="py-1.5 px-2 text-right font-mono text-xs tabular-nums ${val >= 0.1 ? 'text-neutral-900' : 'text-neutral-500'}" style="${bg}">${pct(val, 1)}</td>`;
+      };
+
+      outputEl.innerHTML = `
+        <div class="overflow-x-auto rounded-sm border border-neutral-200">
+          <table class="w-full border-collapse text-left">
+            <thead class="bg-neutral-50 border-b border-neutral-200 font-mono text-[11px]">
+              <tr>
+                <th class="py-2 px-2.5 font-normal text-neutral-500">Player</th>
+                ${thSort('seed', 'Seed')}
+                ${thSort('mu', 'μ ± σ')}
+                ${hasR16 ? thSort('r16', 'R16') : ''}
+                ${hasQF ? thSort('qf', 'QF') : ''}
+                ${thSort('sf', 'SF')}
+                ${thSort('final', 'Final')}
+                ${thSort('champ', 'Champ %')}
+                ${thSort('delta', 'Δ 3×15')}
+                ${showActual ? '<th class="py-2 px-2 font-normal text-right text-neutral-500">Actual</th>' : ''}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-100">
+              ${shownRows
+                .map((p) => {
+                  const d15 = getDelta3x15(p);
+                  const dClass =
+                    d15 < -0.005
+                      ? 'text-red-700'
+                      : d15 > 0.005
+                        ? 'text-emerald-700'
+                        : 'text-neutral-400';
+                  const baseChamp = baseById.get(p.id)?.stage_probs[R] ?? p.stage_probs[R];
+                  void baseChamp;
+                  return `
+                    <tr class="hover:bg-neutral-50/80">
+                      <td class="py-1.5 px-2.5">
+                        <div class="text-xs font-medium text-neutral-900 whitespace-nowrap">${escapeHtml(p.name)}</div>
+                        <div class="font-mono text-[10px] text-neutral-500">${escapeHtml(p.assoc)}</div>
+                      </td>
+                      <td class="py-1.5 px-2 text-right font-mono text-xs text-neutral-500 tabular-nums">${p.seed ?? '—'}</td>
+                      <td class="py-1.5 px-2 text-right font-mono text-[11px] text-neutral-600 whitespace-nowrap tabular-nums">${p.mu.toFixed(2)} &plusmn; ${p.sigma.toFixed(2)}</td>
+                      ${hasR16 ? cellProb(p.stage_probs[idxR16]) : ''}
+                      ${hasQF ? cellProb(p.stage_probs[idxQF]) : ''}
+                      ${cellProb(p.stage_probs[idxSF])}
+                      ${cellProb(p.stage_probs[idxFinal])}
+                      ${cellProb(p.stage_probs[idxChamp], true)}
+                      <td class="py-1.5 px-2 text-right font-mono text-[11px] whitespace-nowrap tabular-nums ${dClass}">${signedPp(d15, 1)}</td>
+                      ${showActual ? `<td class="py-1.5 px-2 text-right font-mono text-[11px] whitespace-nowrap">${actualBadge(p.actual_finish, sim.stage_labels)}</td>` : ''}
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      outputEl.querySelectorAll<HTMLButtonElement>('[data-sort-col]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const col = btn.dataset.sortCol as typeof bracketSortCol;
+          if (bracketSortCol === col) {
+            bracketSortAsc = !bracketSortAsc;
+          } else {
+            bracketSortCol = col;
+            bracketSortAsc = col === 'seed';
+          }
+          renderBracket();
+        });
+      });
+    }
+
+    // Initial mount
+    pickerA.syncInputDisplay();
+    pickerB.syncInputDisplay();
+    setTab('h2h');
+    renderH2H();
+  }
+</script>

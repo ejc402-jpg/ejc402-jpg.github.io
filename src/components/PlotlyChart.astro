@@ -1,0 +1,160 @@
+---
+interface Props {
+  jsonSrc: string;
+  fallbackSrc: string;
+  alt: string;
+  caption?: string;
+  height?: number;
+}
+
+const { jsonSrc, fallbackSrc, alt, caption, height = 540 } = Astro.props;
+---
+
+<figure class="not-prose my-8 lg:-mx-12 xl:-mx-20">
+  <div
+    class="plotly-embed relative w-full overflow-hidden rounded-sm border border-neutral-200 bg-white"
+    data-json-src={jsonSrc}
+    data-base-height={height}
+  >
+    <div
+      class="plotly-canvas w-full"
+      style={`min-height: ${Math.min(height, 420)}px;`}
+      aria-label={alt}
+    >
+      <img
+        src={fallbackSrc}
+        alt={alt}
+        loading="lazy"
+        class="plotly-fallback block w-full h-auto"
+      />
+    </div>
+    <noscript>
+      <img src={fallbackSrc} alt={alt} class="block w-full h-auto" />
+    </noscript>
+  </div>
+  {caption && (
+    <figcaption class="mt-2.5 text-xs text-neutral-500 leading-relaxed px-0.5">
+      {caption}
+    </figcaption>
+  )}
+</figure>
+
+<script>
+  const PLOTLY_CDN = 'https://cdn.plot.ly/plotly-2.35.2.min.js';
+
+  interface PlotlyAPI {
+    newPlot: (
+      el: HTMLElement,
+      data: unknown[],
+      layout: Record<string, unknown>,
+      config: Record<string, unknown>
+    ) => Promise<void>;
+    Plots: {
+      resize: (el: HTMLElement) => void;
+    };
+  }
+
+  declare global {
+    interface Window {
+      Plotly?: PlotlyAPI;
+      __plotlyLoaderPromise?: Promise<PlotlyAPI>;
+    }
+  }
+
+  function loadPlotly(): Promise<PlotlyAPI> {
+    if (window.Plotly) return Promise.resolve(window.Plotly);
+    if (window.__plotlyLoaderPromise) return window.__plotlyLoaderPromise;
+
+    window.__plotlyLoaderPromise = new Promise<PlotlyAPI>((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = PLOTLY_CDN;
+      script.async = true;
+      script.onload = () => {
+        if (window.Plotly) {
+          resolve(window.Plotly);
+        } else {
+          reject(new Error('Plotly loaded without global window.Plotly'));
+        }
+      };
+      script.onerror = () => reject(new Error('Failed to load Plotly CDN'));
+      document.head.appendChild(script);
+    });
+
+    return window.__plotlyLoaderPromise;
+  }
+
+  async function hydrateChart(container: HTMLElement): Promise<void> {
+    if (container.dataset.hydrated === 'true') return;
+    container.dataset.hydrated = 'true';
+
+    const jsonSrc = container.dataset.jsonSrc;
+    const canvas = container.querySelector<HTMLElement>('.plotly-canvas');
+    if (!jsonSrc || !canvas) return;
+
+    try {
+      const [Plotly, response] = await Promise.all([loadPlotly(), fetch(jsonSrc)]);
+      if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${jsonSrc}`);
+      const spec = (await response.json()) as {
+        data: unknown[];
+        layout?: Record<string, unknown>;
+      };
+
+      const layout: Record<string, unknown> = structuredClone(spec.layout ?? {});
+      const isNarrow = container.clientWidth < 640;
+      const baseHeight = Number(container.dataset.baseHeight ?? layout.height ?? 540);
+      delete layout.width;
+      layout.autosize = true;
+      layout.height = isNarrow ? Math.max(420, Math.round(baseHeight * 0.85)) : baseHeight;
+
+      if (isNarrow && layout.margin && typeof layout.margin === 'object') {
+        const margin = layout.margin as Record<string, number>;
+        if (typeof margin.l === 'number' && margin.l > 130) {
+          margin.l = 130;
+        }
+      }
+
+      const fallback = canvas.querySelector<HTMLImageElement>('.plotly-fallback');
+      const plotHost = document.createElement('div');
+      plotHost.className = 'w-full';
+      canvas.appendChild(plotHost);
+
+      await Plotly.newPlot(plotHost, spec.data, layout, {
+        responsive: true,
+        displaylogo: false,
+        modeBarButtonsToRemove: ['lasso2d', 'select2d', 'autoScale2d'],
+      });
+
+      if (fallback) fallback.remove();
+      canvas.style.minHeight = '0px';
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => {
+          window.Plotly?.Plots.resize(plotHost);
+        });
+        ro.observe(container);
+      }
+    } catch {
+      // Keep the static PNG fallback visible if CDN or fetch fails
+    }
+  }
+
+  const embeds = document.querySelectorAll<HTMLElement>('.plotly-embed');
+  if (embeds.length > 0) {
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              observer.unobserve(entry.target);
+              void hydrateChart(entry.target as HTMLElement);
+            }
+          }
+        },
+        { rootMargin: '240px 0px' }
+      );
+      embeds.forEach((el) => observer.observe(el));
+    } else {
+      embeds.forEach((el) => void hydrateChart(el));
+    }
+  }
+</script>

@@ -1,0 +1,228 @@
+---
+title: "Bayesian State-Space & Absorbing Markov Engine for BWF Men's Singles"
+summary: "A chronological 100,975-match statistical modeling pipeline, exact absorbing Markov scoring engine, 2027 3×15 rule counterfactual, and zero-backend TypeScript knockout bracket simulator."
+date: 2026-12-21
+category: "applied-math"
+stack: ["Python", "TypeScript", "Bayesian State-Space", "Markov DP", "Plotly"]
+repoUrl: "https://github.com/ejc402-jpg/bwf-world-champ"
+featured: true
+status: "shipped"
+---
+
+import Callout from '../../components/Callout.astro';
+import PlotlyChart from '../../components/PlotlyChart.astro';
+import BwfSimulator from '../../components/BwfSimulator.astro';
+
+<div class="not-prose my-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Chronological Corpus</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">100,975</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">BWF MS matches (2006&ndash;2025)</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">2025 All-MS Holdout</div>
+    <div class="mt-1 font-mono text-xl font-medium text-blue-700 tabular-nums">0.4957</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">Log-Loss &middot; 74.6% Acc</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">2025 Elite-MS Holdout</div>
+    <div class="mt-1 font-mono text-xl font-medium text-teal-700 tabular-nums">0.5656</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">Tier 2 LL (vs. 0.6300 Rank)</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Paris WC Pick-&rsquo;Em</div>
+    <div class="mt-1 font-mono text-base font-medium text-neutral-900 leading-tight">SHI Yu Qi</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">def. Vitidsarn (exact final)</div>
+  </div>
+</div>
+
+## 1. Overview & Headline Results
+
+This project models international Men's Singles (MS) badminton across two decades of BWF competition—combining an online Bayesian state-space filter with an exact absorbing Markov chain of rally-point scoring—and deploys the full inference and knockout simulation engine directly in the browser with zero backend.
+
+Under a strict chronological protocol (**trained 2006&ndash;2023**, **temperature-calibrated on 2024**, and **evaluated out-of-sample on 2025**, $n = 7{,}253$ All-MS and $n = 1{,}733$ Elite-MS matches):
+
+- **Substantial gain over ranking and standard Elo baselines:** Tier 3 achieves **0.4957 All-MS Log-Loss (74.6% accuracy)**, improving by **-0.1551 nats** over BWF World Ranking (`0.6508`) and **-0.1067 nats** over the published Sun & Zhang Elo baseline (`0.6024`).
+- **Elite-tier calibration without overconfidence:** On Elite MS (Super 500+, World Championships, Olympics, Tour Finals), Tier 2 cuts Log-Loss to **0.5656** with Expected Calibration Error `ECE = 0.034` (versus Tier 1 Sequential Elo's overconfident `0.6167` / `ECE = 0.070`), while Tier 3 retains `ECE = 0.041` alongside exact game-level and rally-level distributions.
+- **Zero-leakage 2025 knockout backtest:** Frozen on `2025-08-24` (the day before play began in Paris), the deterministic Pick-'Em bracket predicted the exact 2025 BWF World Championships Final (**SHI Yu Qi def. Kunlavut VITIDSARN**), while correlated latent-skill Monte Carlo captured heavy-tailed underdog runs such as unseeded `#51` **Victor Lai** reaching the semifinals.
+- **2027 $3 \times 15$ scoring counterfactual:** Propagating calibrated per-rally probabilities through the exact $(15, 21)$ absorbing Markov chain quantifies the *ceteris paribus* impact of the proposed BWF rule change: **+2.92 pp** elite upset lift, a **-13.2% relative drop** in Paris favorite Shi Yu Qi's title odds, **+0.19&ndash;0.20 bits** higher champion entropy, and **~29% fewer rallies**.
+
+Jump straight to the [Live Interactive Simulator](#7-live-interactive-matchup--knockout-bracket-simulator) below to query any head-to-head matchup, test cold-start debutants, or simulate 64-, 32-, and 8-player brackets client-side.
+
+---
+
+## 2. From Summer 2025 Prototype to Reproducible Engine
+
+This repository began in Summer 2025 as a notebook prototype predicting the Paris World Championships from a hand-scraped 187-row table. Auditing that prototype revealed five structural failure modes that silently corrupted probabilities and made the pipeline non-reproducible. Rebuilding from scratch turned a toy classifier into a leak-free statistical engine:
+
+| Audit Failure in Summer 2025 Prototype | Root Cause & Impact | Rebuilt Engine Fix |
+| :--- | :--- | :--- |
+| **Probability inversion bug (`probs.max(axis=1)`)** | Selected the maximum class probability rather than the positive-class column, silently flipping underdog probabilities into false favorites. | Strict binary label convention (`y = 1` iff canonical `player_a` wins) with automated parity assertions and reliability curves. |
+| **String feature zero-out (`"89.47%"`)** | Win-percentage strings failed numeric coercion (`errors="coerce"` &rarr; `NaN` &rarr; `0.0`), zeroing out a primary form signal without raising errors. | Typed numeric ingestion directly from match scores with explicit schema validation and exponential moving-average (EMA) point share. |
+| **Train/inference scaler mismatch** | Re-fit `StandardScaler` on test subsets and single-row inference inputs, distorting logits and leaking future distributional statistics. | Strictly chronological online state updates (`2006–2023` fit, `2024` temperature scaling, `2025` frozen holdout); no un-persisted scalers. |
+| **Spacing-split player identities** | Name-string joins split the same athlete across inconsistent capitalization and whitespace variants (`"SHI Yu Qi"` vs. `"Shi Yuqi"`). | Canonical numeric BWF player IDs across all 100,975 matches and 3,538 H2H pairs from Sun & Zhang (*Nature Scientific Data*, 2026). |
+| **187-row 7-class bottleneck** | Framing a 64-player knockout draw as a tiny 7-class tabular classification problem discarded bracket topology and opponent paths. | Pairwise latent-skill + exact absorbing Markov engine composed over arbitrary power-of-2 knockout bracket trees ($N \in \{8, 16, 32, 64\}$). |
+
+---
+
+## 3. Mathematical Formulation
+
+The inference pipeline is structured as a three-tier probabilistic ladder, progressing from sequential Elo (Tier 1) to an uncertainty-aware Bayesian state-space filter (Tier 2) and an exact rally-level absorbing Markov meta-model (Tier 3).
+
+### Tier 2: Online Bayesian State-Space Filter
+
+Each player $i$ carries a Gaussian posterior belief over latent match skill, $\theta_{i,t} \sim \mathcal{N}(\mu_{i,t}, \sigma_{i,t}^2)$. Before a match at day $t$ (following elapsed inactivity $\Delta t = t - t_{\text{last}}$), epistemic variance diffuses according to a capped Brownian prior:
+
+$$
+\sigma_{i,t^-}^2 = \min\!\left(\sigma_{\max}^2,\; \sigma_{i,t_{\text{last}}}^2 + \tau^2 \Delta t\right),
+$$
+
+where $\sigma_{\max} = 2.2044$ and $\tau = 0.0368\;\text{day}^{-1/2}$ are tuned strictly on the `2006–2023` training window. Unseen debutants entering at tournament tier $g(T)$ are initialized with a tier-informed prior $\mu_{i,0} = \alpha_{\text{prior}} \cdot \delta_{g(T)}$ and maximum uncertainty $\sigma_{i,0} = \sigma_{\max}$, preventing circuit-level newcomers from sharing the same prior mean as Super 1000 wildcards while maintaining wide credible intervals.
+
+Given pre-match beliefs for players $i$ and $j$, the predictive win probability integrates out latent skill uncertainty via the Probit link:
+
+$$
+P(Y_{ij} = 1) = \Phi\!\left(\frac{\mu_{i,t^-} - \mu_{j,t^-}}{c_{ij}}\right), \qquad c_{ij} = \sqrt{\sigma_{i,t^-}^2 + \sigma_{j,t^-}^2 + \beta^2},
+$$
+
+with observation noise scale $\beta = 1$. After observing the match result and point score, the filter performs a moment-matched Gaussian update modulated by a **Markov-mapped margin-of-victory (MOV)** multiplier—converting observed rally shares into implied skill evidence without letting blowouts destabilize posterior variance.
+
+### Tier 3: Exact Absorbing Markov Chain Scoring Model
+
+Standard win/loss classifiers discard badminton's scoring geometry and cannot evaluate rule changes. Tier 3 instead predicts a **per-rally win probability** $p_{ij} = \sigma(w^\top x_{ij} / T_{\text{cal}})$ from an 8-dimensional antisymmetric feature vector $x_{ij}$ combining standardized Tier 2 skill difference $z_{\text{skill}}$, raw $\Delta\mu$, EMA point-share difference, Bayesian-shrunk head-to-head $(W_i - W_j)/(W_i + W_j + \kappa)$ with $\kappa = 2$, 7-day fatigue, log-rest differential, age differential, and home-association indicator, calibrated by a single 2024 temperature scalar $T_{\text{cal}} = 1.0324$.
+
+For any rally-point format $(M, C)$—winning by 2 points from target $M$ with sudden-death cap $C$, so $(21, 30)$ for historical $3 \times 21$ and $(15, 21)$ for the proposed 2027 $3 \times 15$ rules—the single-game win probability $W(a, b; p)$ and expected remaining rallies $E(a, b; p)$ satisfy the exact backward absorbing Markov recurrences:
+
+$$
+W(a, b; p) = \begin{cases} 1 & \text{if } a = C \text{ or } (a \ge M \text{ and } a - b \ge 2), \\ 0 & \text{if } b = C \text{ or } (b \ge M \text{ and } b - a \ge 2), \\ p\,W(a+1, b; p) + (1 - p)\,W(a, b+1; p) & \text{otherwise}, \end{cases}
+$$
+
+$$
+E(a, b; p) = \begin{cases} 0 & \text{if } (a, b) \text{ is absorbing}, \\ 1 + p\,E(a+1, b; p) + (1 - p)\,E(a, b+1; p) & \text{otherwise}. \end{cases}
+$$
+
+Writing $g(p) = W(0, 0; p)$ and $e(p) = E(0, 0; p)$ for a single game, exact best-of-3 set-score probabilities and expected match rallies follow in closed form:
+
+$$
+P_{2\text{--}0} = g^2, \qquad P_{2\text{--}1} = 2 g^2 (1 - g), \qquad P_{\text{win}}(p) = g^2(3 - 2g),
+$$
+
+$$
+P_{\text{3-set}}(p) = 2 g(1 - g), \qquad \mathbb{E}[\text{Rallies}] = \bigl(2 + 2g(1-g)\bigr)\, e(p).
+$$
+
+During L-BFGS parameter estimation, the Markov DP simultaneously propagates the exact derivative $\frac{\partial W}{\partial p}(a, b)$ alongside $W(a, b)$, yielding exact analytical chain-rule gradients through the match binary cross-entropy loss:
+
+$$
+\frac{\partial \mathcal{L}}{\partial w} = \frac{\partial \mathcal{L}}{\partial P_{\text{win}}} \cdot 6g(1 - g) \cdot \frac{\partial g}{\partial p} \cdot \frac{p(1 - p)}{T_{\text{cal}}}\, x_{ij}.
+$$
+
+<Callout type="note" title="Exact O(N²) Tree DP vs. Correlated Latent-Skill Monte Carlo">
+Given pairwise match probabilities $P_{ij}$, an **exact $O(N^2)$ tree DP** computes round advancement probabilities in under 2 ms, but implicitly assumes that a player's matches across rounds are statistically independent given point estimates $(\mu_i, \sigma_i)$. In reality, epistemic uncertainty $\sigma_i$ is **shared across the tournament**: if an under-observed player enters Paris stronger than their prior mean $\mu_i$, that elevated form persists from R64 through the semifinals. **Correlated latent-skill Monte Carlo** resolves this by drawing tournament-level skills $\theta_i^{(s)} \sim \mathcal{N}(\mu_i, \sigma_{i,t^-}^2)$ once per realization $s = 1,\dots,S$ and simulating the full draw conditionally on $\theta^{(s)}$.
+</Callout>
+
+---
+
+## 4. Empirical Evaluation & Ablation
+
+All models were evaluated strictly out-of-sample on the 2025 calendar year (`n = 7,253` All MS; `n = 1,733` Elite MS). Every design component of Tier 2 contributes a strictly monotone reduction in All-MS Log-Loss:
+
+- **Tier 2 Monotone Ablation (All MS 2025 Log-Loss):**
+  `Base EKF (0.5275)` $\longrightarrow$ `+ Inactivity Drift (0.5180)` $\longrightarrow$ `+ Tier Debut Prior (0.5153)` $\longrightarrow$ `+ Markov MOV (0.4988)`.
+
+| Model Tier | 2025 All-MS Log-Loss | 2025 Elite-MS Log-Loss | Elite-MS ECE | Key Capability |
+| :--- | :---: | :---: | :---: | :--- |
+| **Tier 0: BWF World Ranking** | `0.6508` | `0.6300` | &mdash; | Official rank-difference logistic baseline |
+| **Sun & Zhang Elo (400)** | `0.6024` | `0.6030` | &mdash; | Published static-$K$ Elo baseline |
+| **Tier 1: Sequential Elo** | `0.5435` | `0.6167` | `0.070` | Tuned Elo; overconfident in elite draws |
+| **Tier 2: Bayesian State-Space** | `0.4988` | **`0.5656`** | **`0.034`** | Drift + tier prior + Markov MOV; best Elite LL |
+| **Tier 3: Markov Meta-Model** | **`0.4957`** | `0.5698` | `0.041` | Best All-MS LL (`74.6%` Acc) + exact $3 \times 15$ & set scores |
+
+<PlotlyChart
+  jsonSrc="/projects/bwf-world-champ/calibration_and_tiers.plotly.json"
+  fallbackSrc="/projects/bwf-world-champ/calibration_and_tiers.png"
+  alt="2025 holdout log-loss across the model ladder and Elite MS reliability curves"
+  caption="Figure 1: Strict chronological 2025 holdout evaluation. Tier 2 and Tier 3 eliminate Tier 1 Sequential Elo's overconfidence on Elite Men's Singles (ECE reduced from 0.070 to 0.034–0.041) while improving All-MS Log-Loss by over 0.15 nats vs. BWF Ranking."
+  height={540}
+/>
+
+Inspecting latent skill trajectories across the 2006&ndash;2025 corpus illustrates why the state-space dynamics outperform static Elo: the $\pm 1\sigma$ uncertainty ribbons naturally expand during the **2020 COVID tour hiatus** and injury absences (such as Kento Momota's post-2020 absence and Viktor Axelsen's breaks), then contract rapidly once players log consecutive elite matches.
+
+<PlotlyChart
+  jsonSrc="/projects/bwf-world-champ/skill_trajectories.plotly.json"
+  fallbackSrc="/projects/bwf-world-champ/skill_trajectories.png"
+  alt="Multi-era BWF Men's Singles latent skill trajectories from 2006 to 2025"
+  caption="Figure 2: Multi-era Tier 2 latent skill trajectories (2006–2025) spanning Lin Dan, Lee Chong Wei, Chen Long, Kento Momota, Viktor Axelsen, Shi Yu Qi, Kunlavut Vitidsarn, Anders Antonsen, and Alex Lanier. Shaded ±1σ bands illustrate epistemic variance growth during inactivity."
+  height={600}
+/>
+
+---
+
+## 5. 2025 Knockout Bracket Backtests & Failure Frontier
+
+To evaluate full-bracket forecasting without lookahead bias, we froze all player beliefs and H2H records on the exact day prior to two marquee 2025 knockout tournaments:
+
+1. **2025 Paris World Championships (64-Draw, frozen `2025-08-24`):**
+   - **Pre-tournament favorite:** **SHI Yu Qi** (`29.8%–30.2%` title odds), ahead of **Kunlavut VITIDSARN** (`12.4%–12.7%`), **LI Shi Feng** (`8.1%`), and **Anders ANTONSEN** (`7.0%`).
+   - **Exact Pick-'Em Final:** Deterministic match-by-match Pick-'Em selected **SHI Yu Qi def. Kunlavut VITIDSARN**—matching the real Paris championship final. Three of the four actual semifinalists (Shi, Vitidsarn, Antonsen) sat inside the model's top four contenders.
+2. **2025 All England Open Super 1000 (32-Draw, frozen `2025-03-10`):**
+   - **Pre-tournament top two:** **Viktor AXELSEN** (`28.3%`) and **SHI Yu Qi** (`18.2%`, who won the title), with **Anders ANTONSEN** (`8.9%`) and **Jonatan CHRISTIE** (`7.3%`) trailing.
+
+<PlotlyChart
+  jsonSrc="/projects/bwf-world-champ/wc2025_bracket_odds.plotly.json"
+  fallbackSrc="/projects/bwf-world-champ/wc2025_bracket_odds.png"
+  alt="2025 Paris World Championships pre-tournament bracket odds heatmap versus actual finishes"
+  caption="Figure 3: Pre-tournament Tier 3 Correlated Monte Carlo advancement probabilities (50,000 draws, frozen 2025-08-24) for the top 16 Paris contenders plus unseeded bronze medalist Victor Lai, annotated with realized finishes."
+  height={660}
+/>
+
+### Case Study: Correlated Epistemic Tails & the Failure Frontier
+
+Two dramatic 2025 underdog runs clarify both the strength of correlated skill sampling and the irreducible variance frontier of single-elimination badminton:
+
+- **Victor Lai (`#51` unseeded, Paris WC Bronze Medalist):** Entering Paris with fewer elite matches and higher posterior uncertainty $\sigma$, independent $O(N^2)$ tree DP severely underestimated Lai's multi-round tail probability because it treated each upset as an independent coin flip against his point estimate $\mu$. Under correlated latent-skill Monte Carlo, sampling $\theta_{\text{Lai}}^{(s)}$ once per tournament yields **$1.97\times$ higher Semifinal odds (`1.44%` vs. `0.73%`)** and **$5.0\times$ higher Final odds (`0.25%` vs. `0.05%`)**—directly reflecting the fact that a player genuinely outperforming their prior rating carries that skill into every subsequent round.
+- **Lee Chia Hao (Unseeded, All England 2025 Runner-Up):** Conversely, Lee Chia Hao entered Birmingham as an established mid-tier player with tighter $\sigma$ and a brutal draw, yet stormed to the All England Final. No pre-tournament rating model without match-day physical/tactical telemetry assigns high prior mass to such an outlier streak; tracking these misses explicitly defines the **aleatoric failure frontier** of pre-tournament forecasting.
+
+---
+
+## 6. 2027 BWF $3 \times 15$ Scoring Counterfactual
+
+Because Tier 3 separates **per-rally win probability** $p_{ij}$ from **scoring geometry** $(M, C)$, we can perform an exact *ceteris paribus* counterfactual of the BWF's proposed **2027 $3 \times 15$ (cap 21)** scoring format by holding calibrated $p_{ij}$ fixed and swapping the Markov transition boundary from $(21, 30)$ to $(15, 21)$ under paired common random numbers (CRN):
+
+- **Match-level upset amplification:** Shorter games carry fewer Bernoulli trials, compressing the S-curve $p \mapsto P_{\text{win}}(p)$. Across 2025 Elite MS matchups, the favorite's win probability drops by an average of **2.92 percentage points** (peaking at **+3.88 pp** upset lift around $p_{\text{rally}} = 55.5\%$). For a closely matched final like Shi Yu Qi vs. Vitidsarn ($p_{\text{rally}} = 52.5\%$), win probability narrows from **68.9% &rarr; 66.3% (-2.6 pp)**.
+- **Title-odds compression & higher entropy:** Compounded over 5&ndash;6 knockout rounds, top favorites absorb disproportionate compression: Paris favorite **Shi Yu Qi** drops from `30.15%` to `26.17%` (**-4.0 pp**, a **-13.2% relative reduction**), and All England favorite **Viktor Axelsen** drops from `28.31%` to `24.85%` (**-3.5 pp**). Champion Shannon entropy rises by **+0.19 bits** (Paris WC) and **+0.20 bits** (All England).
+- **Match duration compression:** Expected tournament rallies fall by **-28.9%** (Paris WC) and **-29.3%** (All England), aligning closely with BWF's stated scheduling goal while slightly raising the probability of a deciding third game in tight matchups.
+
+<PlotlyChart
+  jsonSrc="/projects/bwf-world-champ/counterfactual_3x15.plotly.json"
+  fallbackSrc="/projects/bwf-world-champ/counterfactual_3x15.png"
+  alt="Exact Markov 3x21 vs 3x15 match win curve and 2025 bracket title odds compression"
+  caption="Figure 4: Left—exact absorbing Markov match-win curves for 3×21 (cap 30) vs. 2027 3×15 (cap 21), highlighting the +3.88 pp peak upset lift at p_rally = 55.5%. Right—paired CRN title-odds compression across the 2025 Paris World Championships and All England Open."
+  height={540}
+/>
+
+<Callout type="warning" title="Scope of Ceteris Paribus Counterfactual">
+Holding per-rally $p_{ij}$ constant isolates the **pure mathematical variance effect** of shorter games. It does **not** model second-order behavioral or physiological adaptations—such as aggressive attackers benefiting from reduced aerobic attrition, earlier tactical risk-taking before the interval, or shifts in service/receive strategy once players train specifically for 15-point games.
+</Callout>
+
+---
+
+## 7. Live Interactive Matchup & Knockout Bracket Simulator
+
+The entire Tier 3 calibrated inference engine, exact absorbing Markov DP, $O(N^2)$ tree DP, and 5,000-draw correlated latent-skill Monte Carlo engine have been ported to strictly typed client-side TypeScript (`src/lib/bwf-simulator.ts`), verified against 5 exported Python golden parity checks to `< 1e-6`, and backed by a single 162 KB static JSON bundle—requiring zero server compute.
+
+<BwfSimulator />
+
+---
+
+## 8. Limitations, Future Work & Attribution
+
+### Current Limitations & Extensions
+- **Venue & shuttle drift effects:** Badminton hall air-conditioning drift, altitude, and shuttle speed interact strongly with playing style (flat-drive attackers vs. high-lift retrievers), creating venue-specific variance not captured by a single home-association indicator.
+- **Unmodeled tactical adaptation under $3 \times 15$:** Incorporating rally-length fatigue curves and within-game score-state transitions (e.g., server advantage or momentum across game intervals) would relax the i.i.d. rally assumption once real $3 \times 15$ match logs accumulate.
+- **Doubles partnership synergy:** Extending the state-space filter to Men's, Women's, and Mixed Doubles requires decomposing pair skill into additive individual skills plus a pair-specific interaction term $\gamma_{ab}$ with separate drift for newly formed partnerships.
+
+### Data Attribution
+Historical match records (2006&ndash;2025, 100,975 Men's Singles matches) and canonical BWF player identifiers are sourced from:
+
+> Sun, Y., & Zhang, Z. (2026). *A comprehensive dataset of international badminton matches (2006&ndash;2025)*. **Nature Scientific Data**, `doi:10.7910/DVN/RSAYV5`.

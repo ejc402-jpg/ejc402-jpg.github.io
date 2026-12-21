@@ -1,0 +1,208 @@
+---
+interface Props {
+  src: string;
+  fallbackImg: string;
+  title: string;
+  caption: string;
+  height?: string;
+}
+
+const {
+  src,
+  fallbackImg,
+  title,
+  caption,
+  height = '520px',
+} = Astro.props;
+---
+
+<figure
+  class="not-prose my-8 lg:-mx-16 xl:-mx-24"
+  data-plotly-embed
+>
+  <div class="bg-white border border-neutral-200 rounded-sm overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3.5 py-2 border-b border-neutral-200 bg-neutral-50/70 text-[11px] font-mono text-neutral-600">
+      <span class="text-neutral-800 font-medium truncate max-w-full sm:max-w-[60%]">
+        {title}
+      </span>
+      <div class="flex items-center gap-2.5 shrink-0">
+        <button
+          type="button"
+          data-plotly-toggle
+          aria-pressed="false"
+          class="text-neutral-600 hover:text-neutral-950 underline underline-offset-4 decoration-neutral-300 hover:decoration-neutral-900 cursor-pointer transition-colors"
+        >
+          Static PNG
+        </button>
+        <span class="text-neutral-300 select-none" aria-hidden="true">|</span>
+        <a
+          href={fallbackImg}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-neutral-600 hover:text-neutral-950 transition-colors"
+        >
+          300-DPI PNG &#8599;
+        </a>
+        <span class="text-neutral-300 select-none" aria-hidden="true">|</span>
+        <a
+          href={src}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-neutral-900 hover:text-neutral-600 underline underline-offset-4 decoration-neutral-300 hover:decoration-neutral-900 transition-colors"
+        >
+          Open full chart &#8599;
+        </a>
+      </div>
+    </div>
+
+    <div data-plotly-interactive class="w-full bg-white overflow-hidden">
+      <iframe
+        src={src}
+        title={title}
+        loading="lazy"
+        scrolling="no"
+        class="block w-full border-0 bg-white overflow-hidden"
+        style={`height: ${height};`}
+      ></iframe>
+    </div>
+
+    <div data-plotly-static class="hidden w-full bg-white p-2">
+      <img
+        src={fallbackImg}
+        alt={title}
+        loading="lazy"
+        class="block w-full h-auto"
+      />
+    </div>
+
+    <noscript>
+      <div class="w-full bg-white p-2 border-t border-neutral-200">
+        <img
+          src={fallbackImg}
+          alt={title}
+          class="block w-full h-auto"
+        />
+      </div>
+    </noscript>
+  </div>
+
+  <figcaption class="mt-2.5 text-xs leading-relaxed text-neutral-600 px-0.5">
+    {caption}
+  </figcaption>
+</figure>
+
+<script>
+  type PlotlyWindow = Window & {
+    Plotly?: {
+      relayout: (el: HTMLElement, update: Record<string, unknown>) => Promise<unknown> | void;
+      Plots?: {
+        resize: (el: HTMLElement) => void;
+      };
+    };
+  };
+
+  function initPlotlyEmbed(root: HTMLElement) {
+    if (root.dataset.plotlyReady === 'true') return;
+    root.dataset.plotlyReady = 'true';
+
+    const toggleBtn = root.querySelector<HTMLButtonElement>('[data-plotly-toggle]');
+    const interactivePane = root.querySelector<HTMLElement>('[data-plotly-interactive]');
+    const staticPane = root.querySelector<HTMLElement>('[data-plotly-static]');
+    const iframe = root.querySelector<HTMLIFrameElement>('iframe');
+
+    if (!iframe || !interactivePane || !staticPane) return;
+
+    let showingStatic = false;
+    let resizeObserver: ResizeObserver | null = null;
+
+    const setStaticMode = (nextStatic: boolean) => {
+      showingStatic = nextStatic;
+      interactivePane.classList.toggle('hidden', showingStatic);
+      staticPane.classList.toggle('hidden', !showingStatic);
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-pressed', String(showingStatic));
+        toggleBtn.textContent = showingStatic ? 'Interactive chart' : 'Static PNG';
+      }
+      if (!showingStatic) {
+        fitPlot();
+      }
+    };
+
+    const injectNoScrollStyles = (doc: Document) => {
+      if (doc.getElementById('plotly-embed-fit-style')) return;
+      const style = doc.createElement('style');
+      style.id = 'plotly-embed-fit-style';
+      style.textContent = `
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          width: 100% !important;
+          height: 100% !important;
+          overflow: hidden !important;
+          background: #ffffff !important;
+        }
+        body > div {
+          width: 100% !important;
+          height: 100% !important;
+          overflow: hidden !important;
+        }
+      `;
+      doc.head?.appendChild(style);
+    };
+
+    const fitPlot = (attempt = 0) => {
+      if (showingStatic) return;
+      let doc: Document | null = null;
+      let win: PlotlyWindow | null = null;
+      try {
+        doc = iframe.contentDocument;
+        win = iframe.contentWindow as PlotlyWindow | null;
+      } catch {
+        return;
+      }
+      if (!doc || !win) return;
+
+      injectNoScrollStyles(doc);
+
+      const graphDiv = doc.querySelector<HTMLElement & { data?: unknown[] }>('.plotly-graph-div');
+      if (!graphDiv || !win.Plotly || !graphDiv.data) {
+        if (attempt < 40) {
+          window.setTimeout(() => fitPlot(attempt + 1), 100);
+        } else if (!win.Plotly) {
+          // Graceful offline/CDN fallback to crisp 300-DPI PNG
+          setStaticMode(true);
+        }
+        return;
+      }
+
+      const rect = iframe.getBoundingClientRect();
+      const width = Math.floor(rect.width);
+      const height = Math.floor(rect.height);
+      if (width > 0 && height > 0) {
+        win.Plotly.relayout(graphDiv, {
+          autosize: true,
+          width,
+          height,
+        });
+      }
+    };
+
+    iframe.addEventListener('load', () => fitPlot(0));
+    if (iframe.contentDocument?.readyState === 'complete') {
+      fitPlot(0);
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (!showingStatic) {
+          fitPlot(0);
+        }
+      });
+      resizeObserver.observe(interactivePane);
+    }
+
+    toggleBtn?.addEventListener('click', () => setStaticMode(!showingStatic));
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-plotly-embed]').forEach(initPlotlyEmbed);
+</script>
