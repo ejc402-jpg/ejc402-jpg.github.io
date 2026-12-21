@@ -35,10 +35,42 @@ const writing = defineCollection({
     title: z.string(),
     description: z.string(),
     pubDate: z.coerce.date(),
-    category: z.enum(['engineering', 'ml-theory', 'math-notes', 'project-postmortem']),
+    category: z.enum([
+      'engineering',
+      'ml-theory',
+      'math-notes',
+      'project-postmortem',
+      'essays',
+      'life',
+    ]),
     tags: z.array(z.string()).default([]),
     draft: z.boolean().default(false),
   }),
 });
 
-export const collections = { projects, research, writing };
+const photos = defineCollection({
+  loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/photos' }),
+  schema: ({ image }) =>
+    z.object({
+      title: z.string(),
+      description: z.string().optional(),
+      group: z.string().optional(),
+      date: z.coerce.date().optional(),
+      location: z.string().optional(),
+      cover: image().optional(),
+      draft: z.boolean().default(false),
+      photos: z
+        .array(
+          z.object({
+            src: image(),
+            alt: z.string(),
+            caption: z.string().optional(),
+            location: z.string().optional(),
+            date: z.string().optional(),
+          })
+        )
+        .default([]),
+    }),
+});
+
+export const collections = { projects, research, writing, photos };

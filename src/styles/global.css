@@ -2,6 +2,9 @@
 @plugin "@tailwindcss/typography";
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
   body {
     @apply bg-[#fcfcfc] text-[#1a1a1a] antialiased selection:bg-neutral-200;
     font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;

@@ -1,0 +1,279 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import { getImage, Image } from 'astro:assets';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export async function getStaticPaths() {
+  const albums = await getCollection('photos', ({ data }) => !data.draft);
+  return albums.map((album) => ({
+    params: { slug: album.id },
+    props: { album },
+  }));
+}
+
+interface Props {
+  album: CollectionEntry<'photos'>;
+}
+
+const { album } = Astro.props;
+const { Content } = await render(album);
+const hasBody = Boolean(album.body && album.body.trim().length > 0);
+
+const formattedDate = album.data.date
+  ? album.data.date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    })
+  : null;
+
+const fullImages = await Promise.all(
+  album.data.photos.map(async (photo) => {
+    const optimized = await getImage({
+      src: photo.src,
+      width: 1800,
+      format: 'webp',
+    });
+    return {
+      ...photo,
+      fullSrc: optimized.src,
+    };
+  })
+);
+---
+
+<BaseLayout
+  title={album.data.title}
+  description={album.data.description ?? `${album.data.title} photo album.`}
+>
+  <div class="mb-8">
+    <a
+      href="/photos"
+      class="font-mono text-xs text-neutral-500 hover:text-neutral-900 transition-colors"
+    >
+      &larr; Photos
+    </a>
+  </div>
+
+  <header class="pb-6 mb-8 border-b border-neutral-200">
+    {album.data.group && (
+      <p class="font-mono text-xs uppercase tracking-wider text-neutral-500 mb-2">
+        {album.data.group}
+      </p>
+    )}
+
+    <h1 class="text-3xl sm:text-4xl font-normal tracking-tight text-neutral-900 leading-tight">
+      {album.data.title}
+    </h1>
+
+    {album.data.description && (
+      <p class="mt-3 text-base text-neutral-600 leading-relaxed">
+        {album.data.description}
+      </p>
+    )}
+
+    <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-neutral-500">
+      {formattedDate && album.data.date && (
+        <>
+          <time datetime={album.data.date.toISOString()}>{formattedDate}</time>
+          <span>&middot;</span>
+        </>
+      )}
+      {album.data.location && (
+        <>
+          <span>{album.data.location}</span>
+          <span>&middot;</span>
+        </>
+      )}
+      <span>
+        {fullImages.length > 0
+          ? `${fullImages.length} ${fullImages.length === 1 ? 'photo' : 'photos'}`
+          : 'Photos coming soon'}
+      </span>
+    </div>
+  </header>
+
+  {hasBody && (
+    <div class="prose prose-neutral max-w-none mb-10 prose-headings:font-normal prose-headings:tracking-tight">
+      <Content />
+    </div>
+  )}
+
+  {fullImages.length > 0 ? (
+    <div
+      class:list={[
+        'grid gap-6 lg:-mx-12 xl:-mx-20',
+        fullImages.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2',
+      ]}
+      data-photo-gallery
+    >
+      {fullImages.map((photo, idx) => (
+        <figure class="bg-white border border-neutral-200 rounded-sm overflow-hidden flex flex-col">
+          <button
+            type="button"
+            class="block w-full overflow-hidden bg-neutral-100 cursor-zoom-in text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+            data-lightbox-trigger
+            data-index={idx}
+            data-full-src={photo.fullSrc}
+            data-alt={photo.alt}
+            data-caption={photo.caption ?? ''}
+            data-meta={[photo.location, photo.date].filter(Boolean).join(' · ')}
+            aria-label={`View full photo: ${photo.alt}`}
+          >
+            <Image
+              src={photo.src}
+              alt={photo.alt}
+              widths={[640, 1200]}
+              sizes={fullImages.length === 1 ? '100vw' : '(max-width: 640px) 100vw, 50vw'}
+              loading={idx < 2 ? 'eager' : 'lazy'}
+              class="block w-full h-auto object-cover"
+            />
+          </button>
+
+          {(photo.caption || photo.location || photo.date) && (
+            <figcaption class="px-3.5 py-2.5 border-t border-neutral-200 flex flex-col gap-1">
+              {photo.caption && (
+                <span class="text-xs text-neutral-700 leading-relaxed">
+                  {photo.caption}
+                </span>
+              )}
+              {(photo.location || photo.date) && (
+                <span class="font-mono text-[11px] text-neutral-500">
+                  {[photo.location, photo.date].filter(Boolean).join(' · ')}
+                </span>
+              )}
+            </figcaption>
+          )}
+        </figure>
+      ))}
+    </div>
+  ) : (
+    <div class="border border-dashed border-neutral-300 bg-neutral-50/70 rounded-sm py-16 px-6 text-center">
+      <p class="font-serif-academic italic text-lg text-neutral-700">
+        Photos coming soon.
+      </p>
+      <p class="mt-2 font-mono text-xs text-neutral-500">
+        Curating shots from {album.data.title}.
+      </p>
+    </div>
+  )}
+
+  <dialog
+    id="photo-lightbox"
+    class="m-auto p-0 bg-transparent max-w-[92vw] max-h-[92vh] backdrop:bg-neutral-950/85"
+    aria-label="Photo viewer"
+  >
+    <div class="bg-white border border-neutral-200 rounded-sm overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+      <div class="flex items-center justify-between gap-4 px-4 py-2.5 border-b border-neutral-200 bg-neutral-50 font-mono text-xs text-neutral-600">
+        <span id="lightbox-counter">1 / 1</span>
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            id="lightbox-prev"
+            class="hover:text-neutral-950 cursor-pointer"
+            aria-label="Previous photo"
+          >
+            &larr; Prev
+          </button>
+          <button
+            type="button"
+            id="lightbox-next"
+            class="hover:text-neutral-950 cursor-pointer"
+            aria-label="Next photo"
+          >
+            Next &rarr;
+          </button>
+          <span class="text-neutral-300" aria-hidden="true">|</span>
+          <button
+            type="button"
+            id="lightbox-close"
+            class="text-neutral-900 hover:text-neutral-600 cursor-pointer"
+            aria-label="Close viewer"
+          >
+            Close &times;
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-neutral-950 flex items-center justify-center overflow-hidden">
+        <img
+          id="lightbox-img"
+          src=""
+          alt=""
+          class="max-h-[75vh] max-w-[90vw] w-auto h-auto object-contain"
+        />
+      </div>
+
+      <div
+        id="lightbox-footer"
+        class="hidden px-4 py-2.5 border-t border-neutral-200 bg-white flex-wrap items-baseline justify-between gap-2"
+      >
+        <p id="lightbox-caption" class="text-xs text-neutral-800"></p>
+        <p id="lightbox-meta" class="font-mono text-[11px] text-neutral-500"></p>
+      </div>
+    </div>
+  </dialog>
+</BaseLayout>
+
+<script>
+  const triggers = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-lightbox-trigger]')
+  );
+  const dialog = document.getElementById('photo-lightbox') as HTMLDialogElement | null;
+  const img = document.getElementById('lightbox-img') as HTMLImageElement | null;
+  const counter = document.getElementById('lightbox-counter');
+  const captionEl = document.getElementById('lightbox-caption');
+  const metaEl = document.getElementById('lightbox-meta');
+  const footerEl = document.getElementById('lightbox-footer');
+  const prevBtn = document.getElementById('lightbox-prev');
+  const nextBtn = document.getElementById('lightbox-next');
+  const closeBtn = document.getElementById('lightbox-close');
+
+  if (dialog && img && triggers.length > 0) {
+    let currentIndex = 0;
+
+    const showIndex = (idx: number) => {
+      currentIndex = (idx + triggers.length) % triggers.length;
+      const item = triggers[currentIndex];
+      img.src = item.dataset.fullSrc ?? '';
+      img.alt = item.dataset.alt ?? '';
+
+      if (counter) {
+        counter.textContent = `${currentIndex + 1} / ${triggers.length}`;
+      }
+
+      const caption = item.dataset.caption ?? '';
+      const meta = item.dataset.meta ?? '';
+      if (captionEl) captionEl.textContent = caption;
+      if (metaEl) metaEl.textContent = meta;
+      if (footerEl) {
+        const isEmpty = !caption && !meta;
+        footerEl.classList.toggle('hidden', isEmpty);
+        footerEl.classList.toggle('flex', !isEmpty);
+      }
+    };
+
+    triggers.forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        showIndex(idx);
+        dialog.showModal();
+      });
+    });
+
+    prevBtn?.addEventListener('click', () => showIndex(currentIndex - 1));
+    nextBtn?.addEventListener('click', () => showIndex(currentIndex + 1));
+    closeBtn?.addEventListener('click', () => dialog.close());
+
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) {
+        dialog.close();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (!dialog.open) return;
+      if (event.key === 'ArrowLeft') showIndex(currentIndex - 1);
+      if (event.key === 'ArrowRight') showIndex(currentIndex + 1);
+    });
+  }
+</script>

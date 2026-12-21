@@ -1,0 +1,65 @@
+---
+title: "Handing Off a Club Website: Refactoring UCLA Dragon Boat from Legacy HTML to Astro"
+description: "How maintaining a hardcoded club site in 2025 led to an Astro 5 + YAML + Pages CMS refactor designed for future non-technical maintainers—and the real CI, accessibility, and cutover issues along the way."
+pubDate: 2026-12-21
+category: "project-postmortem"
+tags: ["astro", "ucladb", "web-engineering", "accessibility", "ci-cd"]
+draft: false
+---
+
+import Callout from '../../components/Callout.astro';
+
+When I first inherited the **UCLA Dragon Boat (`ucladb.github.io`)** codebase, it looked like a classic student-organization website built up over several generations of officers: hardcoded static HTML and CSS, media files scattered across directories, and a backlog of legacy, unused assets that nobody wanted to delete for fear of breaking a page.
+
+In 2025, I wasn't comfortable with full-stack web development—or even raw HTML—yet. Most of my work on the site that year was reading through existing markup to keep club information accurate: updating recruitment schedules, cabinet rosters, header images, and sponsorships directly in raw HTML files. It worked, and I kept promising myself I would clean up the codebase properly, but club deadlines always came first.
+
+Stepping off the UCLA Dragon Boat cabinet for the 2026–2027 season finally gave that refactor a concrete goal. The point wasn't to rewrite a working site in a shiny framework; it was to **leave behind a site that future cabinet members—especially non-technical ones—can update every quarter without editing raw HTML or breaking layouts**.
+
+---
+
+## Why the Legacy Setup Was Fragile
+
+Maintaining the legacy pure-HTML site had two compounding failure modes:
+
+- **Tightly coupled content and markup:** Updating a seasonal recruitment flyer, officer bio, or sponsor logo meant hunting through duplicated HTML files and hoping no closing tag or relative image path got broken.
+- **Unoptimized media accumulation:** Years of raw uploads left the legacy homepage making **58 network requests** totaling **3.5 MB transferred** (**6.6 MB** uncompressed resources).
+
+Before touching anything, we tagged the original repository state at `legacy-html-v1` so the club always had a clean rollback point, then ran the migration on `refactor/astro-v2`.
+
+---
+
+## Designing for Non-Technical Maintainers (Astro 5 + YAML + Pages CMS)
+
+Rather than authoring the entire migration line-by-line by hand, I used an agentic workflow (Antigravity) to execute the heavy scaffolding and migration while I steered the club requirements, reviewed rendered pages, and iterated on edge cases.
+
+The refactored architecture separates **club data** from **layout and build tooling**:
+
+- **Static Core:** Astro 5 (`astro ^5.13.5`) with strict TypeScript (`^5.9.2`), `output: 'static'`, `trailingSlash: 'always'`, Tailwind CSS v4 (`@tailwindcss/vite`), and self-hosted fonts (`@fontsource/fraunces` and `@fontsource/plus-jakarta-sans`).
+- **Schema-Validated YAML Content Layer:** Instead of editing HTML, officers update **10 focused YAML files** under `src/content/` (`site.yaml`, `cabinet.yaml`, `recruitment.yaml`, `faq.yaml`, `gallery.yaml`, `sponsors.yaml`, `announcements.yaml`, `history.yaml`, `results.yaml`, and `alumni.yaml`). Each file is parsed with `js-yaml` and validated at build time via `src/lib/schemas.ts`, `src/lib/content.ts`, and `src/lib/media.ts`.
+- **Organized Media & Optional CMS:** Images live in categorized folders under `src/assets/` (`brand/`, `cabinet/`, `gallery/`, `heroes/`, `recruitment/`, `sponsors/`) and flow through `astro:assets` + Sharp—generating **367 cached WebP outputs** across **25 built static pages** (alongside `public/videos/collegequali.mp4`). For officers who prefer not to touch git or YAML directly, `.pages.yml` and an `/admin/` route connect to **Pages CMS**.
+- **Clean Empty-State Handling:** Sections without ready archival data (`results.yaml` and `alumni.yaml`) stay initialized empty (`seasons: []`, `members: []`) with conditional rendering in `src/pages/team.astro`, avoiding awkward placeholder rosters or fake race tables.
+- **URL Preservation:** Legacy paths like `/about/` and `/join/` are preserved as redirect routes so old QR codes and recruitment links don't break.
+
+<Callout type="note" title="Build & Lighthouse Snapshot">
+All 25 static pages pass `astro check` (`25 files, 0 errors/warnings/hints`), `Vitest` (`11/11` tests passing), and `astro build` (`~3.3–7.6s`). On the homepage (`/`, with browser extensions active in both captures):
+
+- **Mobile Lighthouse:** Performance `80 → 95`, Accessibility `69 → 100`, Best Practices `73 → 96`, SEO `73 → 92`.
+- **Desktop Lighthouse:** Performance `97 → 100`, Accessibility `69 → 100`, Best Practices `77 → 100`, SEO `73 → 92`.
+</Callout>
+
+---
+
+## What Review, Testing & CI Actually Caught
+
+Even with an AI agent generating the Astro code cleanly on paper, real-world browser testing, CI checks, and deployment mechanics surfaced several concrete issues that required iteration:
+
+1. **Playwright Preview Collisions & Lazy Images:** Automated browser tests initially collided with a dev server on port `4321` during `/_image/` requests and flagged below-the-fold mobile portraits with `naturalWidth === 0`. Isolating preview verification to port `4322` (`reuseExistingServer: false`) and scrolling lazy images into view before asserting load state eliminated the false failures.
+2. **Mobile Lightbox `Escape` Handling:** Desktop `<dialog>` elements dismissed cleanly on `Escape`, but Chromium mobile emulation required an explicit `Escape` handler in `GalleryLightbox.astro` for consistent behavior.
+3. **Strict WCAG 2.1 AA Contrast Gate in CI:** Merging to `main` triggered `.github/workflows/deploy.yml` (pinned to `pnpm 12`), where `@axe-core/playwright` caught **66 color-contrast violations** across `/`, `/team/`, and `/recruitment/`—including a `YouTubeFacade` link measuring `4.11:1` against the `4.5:1` AA threshold—intentionally blocking artifact deployment until fixed.
+4. **Permissions & Cutover Reality:** Pushing over HTTPS initially failed with a `403` account mismatch (`ejc402` vs. `ejc402-jpg`, resolved via SSH), and while `refactor/astro-v2` merged into `main`, flipping GitHub Pages from legacy branch serving to GitHub Actions still requires UCLA Dragon Boat organization admin access.
+
+---
+
+## Takeaway
+
+Looking back across 2025 and 2026, the biggest shift wasn't moving from HTML to Astro—it was treating a student club site as a **handoff problem**. Schema-validated YAML files, automatic WebP image processing, conditional empty states, and strict CI gates (`astro check`, Vitest, and `@axe-core/playwright`) don't just make the site faster today; they protect the next officer who inherits the repo next fall.
