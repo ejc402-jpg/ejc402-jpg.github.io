@@ -1,0 +1,87 @@
+---
+title: "Lipschitz Geometry and LoRA in Deep Linear Networks"
+description: "A zero-knowledge primer on gradient smoothness, low-rank adaptation in deep linear networks, exact single-layer optimality via the visible residual, and the conceptual gap to nonlinear fine-tuning."
+pubDate: 2026-12-22
+category: "ml-theory"
+tags: ["lora", "lipschitz", "deep-linear-networks", "optimization"]
+draft: false
+---
+
+## 1. Lipschitz Intuition: Why Smoothness Controls Step Size
+
+When optimizing a neural network with discrete gradient descent,
+
+$$
+\theta_{t+1} = \theta_t - \eta \nabla L(\theta_t),
+$$
+
+the step size $\eta$ cannot be chosen arbitrarily large. **Lipschitz continuity of the gradient**—expressed via a bounded Hessian spectral norm $\beta := \max_{\mathcal{S}'} \|\nabla^2 g\|$ over a compact region $\mathcal{S}'$ containing the iterates—provides the basic stability guarantee.
+
+Inside $\mathcal{S}'$, if the gradient does not change too rapidly, the standard descent lemma guarantees that each update strictly decreases the objective:
+
+$$
+g_{t+1} \le g_t - \frac{\eta}{2}\|\nabla g_t\|^2 \qquad \text{whenever } \eta \le \frac{1}{\beta}.
+$$
+
+### Connection to Frozen-Layer Conditioning
+
+In Low-Rank Adaptation (LoRA), parameter updates at layer $j$ pass through chains of frozen pretrained weights on both sides:
+
+$$
+U_j = W_N \cdots W_{j+1}, \qquad H_j = W_{j-1} \cdots W_1 X.
+$$
+
+These frozen products act like preconditioners that warp both the gradient magnitude and the effective curvature seen by the adapter. Directions associated with very small singular values in $U_j$ or $H_j$ become flat and slow, so finite-budget gradient descent makes negligible progress along them. In practice, this conditioning bottleneck motivates truncating near-zero singular values with a numerical rank threshold (such as $\tau = 10^{-2}$) when predicting finite-budget optimization performance.
+
+---
+
+## 2. Why Researchers Study LoRA in Deep Linear Networks
+
+Standard LoRA freezes the pretrained weight matrices $W_i$ and introduces a trainable low-rank bypass $BA$, with
+
+$$
+B \in \mathbb{R}^{d_j \times r}, \qquad A \in \mathbb{R}^{r \times d_{j-1}},
+$$
+
+initialized at $B_0 = 0$ with random $A_0$ so that optimization starts at the exact pretrained function.
+
+Deep linear networks ($x \mapsto W_N \cdots W_1 x$, without nonlinear activations) trained under the square loss offer an analytically tractable setting that still retains three central optimization phenomena of LoRA:
+
+1. **Non-convex factorization coupling:** Because the update enters through the product $BA$, initializing at $B_0 = 0$ places the iterates at a saddle point where $\nabla_A L = 0$.
+2. **Pretrained subspace bottlenecks:** Frozen layers above layer $j$ restrict which output directions an update at layer $j$ can affect ($\operatorname{col}(U_j)$), while frozen layers below layer $j$ restrict which sample directions the entering activations span ($\operatorname{row}(H_j)$).
+3. **Closed-form optimality via the visible residual:** Let $R = Y - Y_0$ be the task residual of the pretrained model, and project it onto both reachable subspaces to form the **visible residual**:
+
+   $$
+   \Pi_j R := C_j R D_j.
+   $$
+
+   By reduced-rank regression and the Eckart–Young theorem, the exact best attainable loss for a single rank-$r$ adapter at layer $j$ is
+
+   $$
+   L_j^\star(r) = \frac{1}{2}\|R\|_F^2 - \frac{1}{2}\sum_{i=1}^r \sigma_i(\Pi_j R)^2.
+   $$
+
+   This quantity can be computed directly from an SVD before training, saturates once $r \ge \operatorname{rank}(\Pi_j R) \le \min\{d_N, n, d_1, \dots, d_{N-1}\}$, and is invariant under function-preserving rescalings
+
+   $$
+   W_i \to S W_i, \qquad W_{i+1} \to W_{i+1} S^{-1},
+   $$
+
+   whereas raw initial gradient-norm scores are sensitive to such rescalings.
+
+---
+
+## 3. Conceptual Caveats: Linear Analysis vs. Full Nonlinear Fine-Tuning
+
+While deep linear networks isolate conditioning, subspace reachability, and saddle-point dynamics cleanly, several important gaps separate this theory from full nonlinear fine-tuning:
+
+- **Single-layer exactness vs. multi-layer interaction:** The closed-form SVD characterization applies to adapting a **single** layer $j$. When multiple layers are adapted simultaneously,
+
+  $$
+  \prod_{i=1}^N (W_i + B_i A_i)
+  $$
+
+  generates higher-order multilinear cross-terms between adapters, so a single SVD no longer characterizes the attainable loss.
+- **Linearization gap:** Additive first-order approximations of the form $\sum_j P_{j+1:N} B_j A_j P_{1:j-1}$ neglect higher-order cross-terms unless additional perturbation bounds are imposed. For nonlinear architectures (such as Transformers with nonlinear activations, normalization, and attention), applying a visible-residual SVD corresponds only to a local linearization around the pretrained weights and remains empirically unverified here.
+- **Convergence scope and finite-budget stalling:** Under plain fixed-step gradient descent from $B_0 = 0$, global geometric convergence is established only in the rank-$1$ setting ($r = 1$ with $\operatorname{rank}(\Pi_j R) \le 1$). Higher-rank behavior and finite-budget trajectories along near-null singular directions rely on empirical observation and numerical rank truncation ($\tau = 10^{-2}$).
+- **Optimizer and objective mismatch:** The analysis assumes full-batch plain gradient descent with equal learning rates for $A$ and $B$ under square loss, rather than adaptive optimizers (such as AdamW), cross-entropy objectives, or asymmetric step sizes (such as LoRA+).
