@@ -1,0 +1,89 @@
+---
+title: "Minimal Embodiment: How a Robot's Body Shapes What It Can Learn"
+description: "A zero-knowledge background primer on how robot morphology shapes dynamics, Markov Decision Processes, fixed-budget trainability, and transfer."
+pubDate: 2026-12-22
+category: "ml-theory"
+tags: ["robotics", "reinforcement-learning", "co-design", "primer"]
+draft: true
+---
+
+import Callout from '../../components/Callout.astro';
+
+## Why a Robot's Body Changes the Learning Problem
+
+In standard reinforcement learning (RL), a controller (the robot's "brain") is often treated as if it lives inside a fixed video game: an algorithm receives states, chooses actions, and follows transition rules without questioning where those rules come from. In physical robotics, the robot's **body**—its link lengths, masses, joint limits, and motor strengths—writes those transition rules.
+
+A heavy, underpowered arm responds very differently to the same motor command than a light, strong arm. Worse, poorly matched actuators can push against each other and burn energy without producing useful motion. Because physical design determines the underlying dynamics, changing the body changes the learning problem itself. A robot that is physically capable of solving a task in principle can still be difficult for an RL algorithm to train if its actions are poorly conditioned, noisy, or hard to distinguish from one another.
+
+---
+
+## Separating Three Evaluation Axes
+
+Instead of scoring a robot design solely by its theoretical peak performance, it helps to separate three distinct axes:
+
+1. **Task performance (capability ceiling):** The highest score a morphology can achieve when paired with a well-trained controller.
+2. **Fixed-budget trainability:** How well—and how quickly—a specific learning algorithm can learn to control that morphology under a fixed training and interaction budget.
+3. **Transferability:** How effectively policies, learned representations, or offline data collected on one body shape transfer to a different body shape.
+
+These three axes do not always rank designs in the same order. A simpler or more constrained body may give up a small amount of peak capability while training much faster or transferring more reliably under a tight interaction budget.
+
+---
+
+## The High-Level Chain: Body to Learning
+
+Co-designing a robot body and its controller can be read as a four-stage chain:
+
+**Body → Physics → MDP → Learning**
+
+- **Body (Morphology):** A structured design specification combining a discrete **topology** (which links and joints exist and how they connect) with continuous **parameters** (such as link lengths, radii, material densities, and actuator torque or force limits).
+- **Physics (Dynamics / Simulator):** The mechanical equations of motion that map motor commands into next-state movements alongside process noise and disturbances.
+- **MDP (Markov Decision Process):** Pairing those body-induced physics with a fixed task specification (initial state distribution, reward function, and horizon) produces an MDP whose transition dynamics depend directly on the morphology.
+- **Learning (Policy & Design Search):** A learning algorithm (such as PPO or SAC) trains a controller inside that morphology-induced MDP under a matched compute and interaction budget.
+
+Within this chain, there are four common ways to organize search over bodies and policies:
+
+1. Train a controller for a single fixed body.
+2. Search over robot designs independently (outer-loop design search with inner-loop training).
+3. Update the body parameters and controller parameters jointly.
+4. Learn a probability distribution over valid robot designs.
+
+---
+
+## Analytical Intuition: Capability vs. Learning Difficulty
+
+To see *why* body parameters affect both capability and learnability, consider a simplified control-affine dynamical system parameterized by a body vector $\theta$:
+
+$$
+s_{h+1} = f_\theta(s_h) + G_\theta(s_h) u_h + w_h
+$$
+
+Here, $s_h$ is the state at time step $h$, $u_h$ is the motor command, $w_h$ is random noise or disturbance, $f_\theta(s_h)$ captures passive dynamics (what the body does on its own), and $G_\theta(s_h)$ captures how motor commands move the state.
+
+From this model, two complementary geometric quantities emerge:
+
+- **Effect sets** measure *what a body can achieve*: the set of next-state distributions that valid motor commands can generate from a given state.
+- **$\epsilon$-effect covering numbers** measure *how hard a body is to learn*: how many genuinely distinct action effects (separated beyond resolution $\epsilon$ above the noise floor) a learner must distinguish.
+
+In a 1D wheeled-robot toy model (mass $m$, maximum motor command $\bar{u}$, time step $\Delta$, and noise scale $\sigma$), both peak capability and learning complexity scale with the same dimensionless ratio of control authority to mass and noise:
+
+$$
+\frac{\bar{u}\,\Delta}{\sigma\,m}
+$$
+
+Increasing motor authority relative to mass and noise expands the set of reachable next-state effects, while simultaneously increasing the number of distinguishable action effects a learner can resolve above the noise floor.
+
+---
+
+## Key Vocabulary
+
+- **Morphology:** The physical design of a robot, typically split into discrete **topology** (link/joint graph) and continuous **parameters** (dimensions, masses, actuator limits).
+- **Co-design:** Jointly designing a robot's physical body and its control policy rather than treating the body as fixed before learning begins.
+- **Markov Decision Process (MDP):** A mathematical model of sequential decision-making defined by states, actions, transition dynamics, rewards, and horizon. In robotics, the body determines the transition dynamics.
+- **Fixed-budget trainability:** The performance achieved (or sample efficiency required) by a specific RL algorithm on a given body when interaction steps and compute are held fixed.
+- **Control-affine dynamics:** A dynamics model where the next state depends linearly on the control input $u_h$ through an actuation matrix $G_\theta(s_h)$, plus drift $f_\theta(s_h)$ and noise $w_h$.
+- **Effect set:** The collection of next-state distributions a robot body can induce from a state using its admissible controls.
+- **$\epsilon$-effect covering number:** The minimum number of representative actions needed to cover a body's effect set up to resolution $\epsilon$ (e.g., in total variation distance), capturing how many distinct action outcomes a learner must separate above noise.
+
+<Callout type="note" title="Scope & Privacy Note">
+This is a draft zero-knowledge background primer written as personal study notes on robot morphology and co-design—not a summary of any specific paper. Specific implementation pipelines, experimental benchmarks, repository links, and collaborator details are intentionally excluded.
+</Callout>
