@@ -1,0 +1,64 @@
+---
+title: "Edge of Stability, Attractor Dimension, and Generalization"
+description: "A zero-knowledge primer on Edge of Stability dynamics, pullback random attractors, effective trajectory dimensions, and the gap between empirical heuristics and formal generalization bounds."
+pubDate: 2026-12-22
+category: "ml-theory"
+tags: ["edge-of-stability", "dynamical-systems", "generalization", "optimization", "primer"]
+draft: true
+---
+
+import Callout from '../../components/Callout.astro';
+
+Standard machine learning intuition assumes that training a neural network with gradient descent (GD) or stochastic gradient descent (SGD) moves weights toward a single, calm minimum, and that generalization bounds should analyze that final point. In practice, training with large learning rates often pushes optimization into the **Edge of Stability (EoS)**, where the largest eigenvalue of the Hessian hovers around or above $2/\eta$ while the training loss continues to decrease overall—though not monotonically.
+
+---
+
+## 1. Edge of Stability Intuition
+
+Think of a weight vector $w \in \mathbb{R}^d$ as the state of a discrete-time update map:
+
+$$
+w_{t+1} = \phi(w_t)
+$$
+
+On a 1D quadratic loss $\frac{a}{2} w^2$ with step size $\eta$, one gradient step multiplies the weight by $(1 - \eta a)$. The iterate shrinks toward zero only when $a < 2/\eta$. Past that threshold, a single step overshoots the minimum and amplifies perturbations instead of damping them.
+
+Around a point $w$ on a smooth empirical loss landscape $\hat{R}_S(w)$, a small cloud of nearby parameter vectors evolves to first order through the Jacobian:
+
+$$
+D\phi(w) = I - \eta \nabla^2 \hat{R}_S(w)
+$$
+
+Its singular values—or $|1 - \eta \alpha_i|$ in the symmetric GD case, where $\alpha_i$ are the Hessian eigenvalues—measure local stretching and squeezing along different directions:
+
+- **Local expansion** can occur along sharp directions ($\alpha_i > 2/\eta$) or saddle directions.
+- **Local contraction** can still occur along flatter or more damped directions.
+- **Folding** arises from the nonlinearity of the map (the Jacobian varies with position), bending stretched regions back into a bounded set rather than letting trajectories diverge to infinity.
+
+---
+
+## 2. Geometric and Effective-Dimension Perspectives
+
+Because weights at the Edge of Stability do not settle to a single fixed point, SGD can be modeled as a **Random Dynamical System (RDS)**: a cocycle $\phi(t, \omega, w)$ driven by a shift $\theta$ acting on a sequence of minibatch realizations $\omega$. Rather than taking a forward limit $t \to +\infty$—where the iterate keeps moving under fresh minibatch noise—the **pullback random attractor** $\mathcal{A}(\omega)$ tracks where trajectories initialized in the remote past ($t \to -\infty$) land at time $0$ under a fixed noise history $\omega$.
+
+Classical uniform generalization bounds over a ball of radius $r$ in $\mathbb{R}^d$ pay a complexity cost for all $d$ ambient parameter directions, which can become vacuous when $d$ is large relative to sample size $n$. Geometric and fractal perspectives aim to replace $d$ with an **effective dimension** of the invariant set on which optimization lives:
+
+- **Box-counting / Minkowski dimension** tracks how fast covering numbers $\mathcal{N}(X, \delta)$ grow as the covering resolution $\delta \to 0$.
+- **Sharpness Dimension ($\dim_{\mathrm{S}} \mathcal{A}$)** adapts the Kaplan–Yorke dimension formula to worst-case, noise-averaged log singular values $\lambda_k$ of the one-step Jacobian, balancing expanding directions against net volume contraction.
+- **Non-smooth / piecewise-smooth extensions:** Extending smooth Jacobian bounds to piecewise-smooth maps (such as ReLU networks under standard automatic differentiation) requires additionally tracking how trajectories branch across activation boundaries and linear regions.
+
+---
+
+## 3. The Gap Between Trajectory Heuristics and Formal Bounds
+
+Empirical correlations and local dynamical diagnostics do **not** automatically yield formal generalization guarantees. Key gaps remain between practical measurements and proved theorems:
+
+- **Pointwise spectral proxies vs. RDS suprema:** In practice, spectra are often estimated using Stochastic Lanczos Quadrature (SLQ) on fresh minibatches and plugged into $\ln|1 - \eta \alpha|$. By contrast, formal RDS definitions take suprema over the entire attractor and multi-step cocycles.
+- **Chaos heuristics vs. attractor geometry:** A positive top exponent ($\lambda_1 > 0$) is used heuristically as an indicator of instability or chaotic behavior, not as a formal proof of mixing chaos or of exact dimension tightness.
+- **Strong theorem assumptions vs. real training:**
+  - Smooth RDS bounds require $C^2$ dynamics, non-singular Jacobians, integrability, a transition index, and bounded distortion—and still include a data-dependence term $I_\infty(\mathcal{A}_S(\omega), S)$ (or a set-stability alternative).
+  - Extending these ideas to piecewise-smooth networks (like ReLU) introduces further requirements: compact invariance despite nonsmoothness, controlled branching across activation regions, uniform multi-step contraction rates, and net contraction outpacing region branching.
+
+<Callout type="note" title="Scope & Privacy Note">
+This is a draft zero-knowledge background primer written as personal study notes on Edge of Stability dynamics and attractor-dimension views of generalization—not a summary of unpublished results. Specific notation discrepancies, internal meeting notes, and collaborator details are intentionally excluded.
+</Callout>
