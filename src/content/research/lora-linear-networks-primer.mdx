@@ -6,6 +6,8 @@ summary: "A zero-knowledge primer on gradient smoothness, low-rank adaptation in
 status: "active"
 ---
 
+import Callout from '../../components/Callout.astro';
+
 ## 1. Lipschitz Intuition: Why Smoothness Controls Step Size
 
 When optimizing a neural network with discrete gradient descent,
@@ -84,3 +86,7 @@ While deep linear networks isolate conditioning, subspace reachability, and sadd
 - **Linearization gap:** Additive first-order approximations of the form $\sum_j P_{j+1:N} B_j A_j P_{1:j-1}$ neglect higher-order cross-terms unless additional perturbation bounds are imposed. For nonlinear architectures (such as Transformers with nonlinear activations, normalization, and attention), applying a visible-residual SVD corresponds only to a local linearization around the pretrained weights and remains empirically unverified here.
 - **Convergence scope and finite-budget stalling:** Under plain fixed-step gradient descent from $B_0 = 0$, global geometric convergence is established only in the rank-$1$ setting ($r = 1$ with $\operatorname{rank}(\Pi_j R) \le 1$). Higher-rank behavior and finite-budget trajectories along near-null singular directions rely on empirical observation and numerical rank truncation ($\tau = 10^{-2}$).
 - **Optimizer and objective mismatch:** The analysis assumes full-batch plain gradient descent with equal learning rates for $A$ and $B$ under square loss, rather than adaptive optimizers (such as AdamW), cross-entropy objectives, or asymmetric step sizes (such as LoRA+).
+
+<Callout type="note" title="Scope & Privacy Note">
+These are personal zero-knowledge background study notes on Lipschitz smoothness and low-rank adaptation in deep linear networks—not a summary of any unpublished manuscript. Venue status, submission history, experimental benchmarks, and collaborator details are intentionally excluded.
+</Callout>
