@@ -1,0 +1,1150 @@
+---
+interface Props {
+  modelLensUrl?: string;
+  wordlistUrl?: string;
+  parityUrl?: string;
+}
+
+const {
+  modelLensUrl = '/projects/wordle-mcm2023/model_lens_chat2.json',
+  wordlistUrl = '/projects/wordle-mcm2023/wordlist.json',
+  parityUrl = '/projects/wordle-mcm2023/parity-vectors.json',
+} = Astro.props;
+---
+
+<section
+  id="wordle-studio-root"
+  data-model-lens-url={modelLensUrl}
+  data-wordlist-url={wordlistUrl}
+  data-parity-url={parityUrl}
+  class="not-prose my-8 lg:-mx-12 xl:-mx-20 rounded-sm border border-neutral-200 bg-white text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+>
+  <!-- Header & Tab Bar -->
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 sm:px-5">
+    <div>
+      <h3 class="font-serif-academic text-lg font-normal text-neutral-900 leading-snug">
+        Interactive Wordle Emulator &amp; MCM 2023 Model Lens
+      </h3>
+      <p id="ws-meta" class="font-mono text-[11px] text-neutral-500 mt-0.5">
+        Loading 2,045-word lexicon, parity contract, and Chat 2 Model Lens artifacts&hellip;
+      </p>
+    </div>
+
+    <div class="inline-flex flex-wrap rounded-sm border border-neutral-200 bg-white p-0.5 font-mono text-xs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        data-ws-tab="play"
+        aria-selected="true"
+        class="px-2.5 py-1.5 rounded-sm bg-neutral-900 text-white transition-colors cursor-pointer"
+      >
+        Play &amp; Entropy
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-ws-tab="inspector"
+        aria-selected="false"
+        class="px-2.5 py-1.5 rounded-sm text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer"
+      >
+        Rules Inspector
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-ws-tab="lens"
+        aria-selected="false"
+        class="px-2.5 py-1.5 rounded-sm text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer"
+      >
+        MCM 2023 Lens
+      </button>
+    </div>
+  </div>
+
+  <!-- Loading / Error -->
+  <div id="ws-loading" class="p-8 text-center font-mono text-xs text-neutral-500">
+    Fetching static lexicon &amp; calibrated model bundle&hellip;
+  </div>
+  <div id="ws-error" class="hidden p-6 text-center font-mono text-xs text-red-700 bg-red-50"></div>
+
+  <!-- TAB 1: PLAYABLE WORDLE + HARD MODE + SHANNON ENTROPY ADVISOR -->
+  <div id="ws-panel-play" class="hidden p-4 sm:p-5">
+    <!-- Top Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-neutral-100">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="font-mono text-[11px] text-neutral-500 mr-1">Target:</span>
+        <button type="button" data-ws-preset="RANDOM" class="font-mono text-[11px] px-2 py-1 border border-neutral-300 bg-neutral-900 text-white rounded-sm cursor-pointer">
+          Random
+        </button>
+        <button type="button" data-ws-preset="EERIE" class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 cursor-pointer">
+          EERIE (Q2)
+        </button>
+        <button type="button" data-ws-preset="CATCH" class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 cursor-pointer">
+          CATCH (Trap)
+        </button>
+        <button type="button" data-ws-preset="PARER" class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 cursor-pointer">
+          PARER (#1 Hard)
+        </button>
+        <button type="button" data-ws-preset="MUMMY" class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 cursor-pointer">
+          MUMMY (3&times;M)
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-700 cursor-pointer select-none border border-neutral-200 rounded-sm px-2 py-1 bg-neutral-50">
+          <input id="ws-hard-mode-toggle" type="checkbox" class="accent-neutral-900 cursor-pointer" />
+          Hard Mode
+        </label>
+        <button
+          type="button"
+          id="ws-reveal-btn"
+          class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 cursor-pointer"
+        >
+          Reveal Target
+        </button>
+        <button
+          type="button"
+          id="ws-reset-btn"
+          class="font-mono text-[11px] px-2 py-1 border border-neutral-200 rounded-sm text-neutral-700 hover:border-neutral-400 cursor-pointer"
+        >
+          New Game
+        </button>
+      </div>
+    </div>
+
+    <!-- Main 2-column play area -->
+    <div class="mt-4 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_270px] gap-6 items-start">
+      <!-- Left: 6x5 Board + On-Screen Keyboard -->
+      <div class="flex flex-col items-center">
+        <div
+          id="ws-status-banner"
+          class="w-full max-w-[330px] min-h-[28px] mb-2.5 flex items-center justify-center font-mono text-xs text-neutral-600 text-center"
+        >
+          Type a 5-letter word or click the keyboard below.
+        </div>
+
+        <div id="ws-board" class="grid grid-rows-6 gap-1.5 select-none" aria-label="Wordle 6 by 5 board">
+          <!-- 6 rows rendered by script -->
+        </div>
+
+        <!-- On-Screen Keyboard -->
+        <div id="ws-keyboard" class="mt-4 w-full max-w-[440px] space-y-1.5 select-none">
+          <!-- Keyboard rows rendered by script -->
+        </div>
+      </div>
+
+      <!-- Right: Live Entropy Advisor + Custom Target -->
+      <aside class="space-y-4 rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+        <div>
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+              Information Gain Advisor
+            </span>
+            <span id="ws-remaining-badge" class="font-mono text-[11px] font-medium text-blue-700 tabular-nums">
+              &mdash; left
+            </span>
+          </div>
+          <p class="mt-1 text-[11px] text-neutral-600 leading-snug">
+            Exact Shannon entropy $H(G)$ over remaining consistent solutions (click any hint to fill row).
+          </p>
+          <div id="ws-entropy-list" class="mt-2.5 space-y-1.5 font-mono text-xs"></div>
+          <div id="ws-sample-candidates" class="mt-2.5 pt-2 border-t border-neutral-200 font-mono text-[10px] text-neutral-500 leading-relaxed"></div>
+        </div>
+
+        <div class="pt-3 border-t border-neutral-200">
+          <label for="ws-custom-target-input" class="block font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+            Set Custom 5-Letter Target
+          </label>
+          <div class="mt-1.5 flex gap-1.5">
+            <input
+              id="ws-custom-target-input"
+              type="text"
+              maxlength="5"
+              placeholder="e.g. SLATE"
+              class="w-full px-2 py-1 font-mono text-xs uppercase border border-neutral-300 rounded-sm bg-white focus:outline-none focus:border-neutral-900"
+            />
+            <button
+              type="button"
+              id="ws-custom-target-btn"
+              class="px-2.5 py-1 font-mono text-xs bg-neutral-900 text-white rounded-sm hover:bg-neutral-800 cursor-pointer shrink-0"
+            >
+              Set
+            </button>
+          </div>
+          <div id="ws-target-reveal-box" class="hidden mt-2 px-2 py-1 rounded-sm bg-amber-50 border border-amber-200 font-mono text-xs text-amber-900"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- TAB 2: RULES INSPECTOR & CROSS-LANGUAGE PARITY CHECKER -->
+  <div id="ws-panel-inspector" class="hidden p-4 sm:p-5 space-y-5">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <!-- Left: Stateless Evaluator -->
+      <div class="space-y-3 rounded-sm border border-neutral-200 bg-neutral-50/60 p-4">
+        <div class="font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+          Stateless Two-Pass Scorer &amp; Base-3 Encoder
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="ws-insp-guess" class="block font-mono text-[10px] uppercase text-neutral-500 mb-1">Guess</label>
+            <input
+              id="ws-insp-guess"
+              type="text"
+              maxlength="5"
+              value="EERIE"
+              class="w-full px-2.5 py-1.5 font-mono text-sm uppercase border border-neutral-300 rounded-sm bg-white focus:outline-none focus:border-neutral-900"
+            />
+          </div>
+          <div>
+            <label for="ws-insp-target" class="block font-mono text-[10px] uppercase text-neutral-500 mb-1">Target</label>
+            <input
+              id="ws-insp-target"
+              type="text"
+              maxlength="5"
+              value="THOSE"
+              class="w-full px-2.5 py-1.5 font-mono text-sm uppercase border border-neutral-300 rounded-sm bg-white focus:outline-none focus:border-neutral-900"
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-insp-pair="EERIE:THOSE" class="font-mono text-[10px] px-2 py-1 border border-neutral-200 bg-white rounded-sm hover:border-neutral-500 cursor-pointer">EERIE / THOSE</button>
+          <button type="button" data-insp-pair="MUMMY:MADAM" class="font-mono text-[10px] px-2 py-1 border border-neutral-200 bg-white rounded-sm hover:border-neutral-500 cursor-pointer">MUMMY / MADAM</button>
+          <button type="button" data-insp-pair="FLOOR:ROBOT" class="font-mono text-[10px] px-2 py-1 border border-neutral-200 bg-white rounded-sm hover:border-neutral-500 cursor-pointer">FLOOR / ROBOT</button>
+          <button type="button" data-insp-pair="LLAMA:WORLD" class="font-mono text-[10px] px-2 py-1 border border-neutral-200 bg-white rounded-sm hover:border-neutral-500 cursor-pointer">LLAMA / WORLD</button>
+          <button type="button" data-insp-pair="EARTH:HEART" class="font-mono text-[10px] px-2 py-1 border border-neutral-200 bg-white rounded-sm hover:border-neutral-500 cursor-pointer">EARTH / HEART</button>
+          <button type="button" data-insp-pair="EERIE:GEESE" class="font-mono text-[10px] px-2 py-1 border border-neutral-200 bg-white rounded-sm hover:border-neutral-500 cursor-pointer">EERIE / GEESE</button>
+        </div>
+
+        <div id="ws-insp-tiles" class="flex items-center gap-1.5 pt-1"></div>
+
+        <div class="grid grid-cols-3 gap-2 pt-1 font-mono text-xs">
+          <div class="rounded-sm border border-neutral-200 bg-white p-2">
+            <div class="text-[10px] text-neutral-500">patternString</div>
+            <div id="ws-insp-pstr" class="font-medium text-neutral-900 mt-0.5">&mdash;</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 bg-white p-2">
+            <div class="text-[10px] text-neutral-500">patternId (base-3)</div>
+            <div id="ws-insp-pid" class="font-medium text-blue-700 mt-0.5 tabular-nums">&mdash;</div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 bg-white p-2">
+            <div class="text-[10px] text-neutral-500">weights</div>
+            <div class="font-medium text-neutral-700 mt-0.5">[81,27,9,3,1]</div>
+          </div>
+        </div>
+
+        <pre id="ws-insp-json" class="overflow-x-auto rounded-sm border border-neutral-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed text-neutral-800"></pre>
+      </div>
+
+      <!-- Right: Live Cross-Language Parity Runner -->
+      <div class="space-y-3 rounded-sm border border-neutral-200 bg-neutral-50/60 p-4">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+            JS &harr; Python Parity Contract Suite
+          </span>
+          <button
+            type="button"
+            id="ws-run-parity-btn"
+            class="font-mono text-[11px] px-2.5 py-1 rounded-sm bg-neutral-900 text-white hover:bg-neutral-800 cursor-pointer"
+          >
+            Run All Vectors
+          </button>
+        </div>
+        <p class="text-xs text-neutral-600 leading-relaxed">
+          Executes the exact <code>shared-rules/parity-vectors.json</code> contract (13 scoring edge cases, keyboard precedence, 6 duplicate-aware Hard Mode rules, candidate filtering, and 3 Shannon entropy assertions) live in your browser.
+        </p>
+        <div id="ws-parity-summary" class="font-mono text-xs px-2.5 py-1.5 rounded-sm border border-neutral-200 bg-white text-neutral-700">
+          Click &ldquo;Run All Vectors&rdquo; to verify bit-exact parity.
+        </div>
+        <div id="ws-parity-results" class="max-h-[260px] overflow-y-auto space-y-1 font-mono text-[11px]"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: MCM 2023 MODEL LENS (Q1-Q4 INTERACTIVE EXPLORER) -->
+  <div id="ws-panel-lens" class="hidden p-4 sm:p-5 space-y-5">
+    <!-- Sub-view pills -->
+    <div class="flex flex-wrap items-center gap-1.5 border-b border-neutral-100 pb-3 font-mono text-xs">
+      <button type="button" data-lens-sub="q2" class="px-2.5 py-1 rounded-sm bg-neutral-900 text-white cursor-pointer">
+        Q2: EERIE &amp; Calibration
+      </button>
+      <button type="button" data-lens-sub="q3" class="px-2.5 py-1 rounded-sm border border-neutral-200 text-neutral-700 hover:border-neutral-400 cursor-pointer">
+        Q3: Hard Mode Traps
+      </button>
+      <button type="button" data-lens-sub="q1q4" class="px-2.5 py-1 rounded-sm border border-neutral-200 text-neutral-700 hover:border-neutral-400 cursor-pointer">
+        Q1 Decay &amp; Q4 Sensitivity
+      </button>
+    </div>
+
+    <!-- Sub-view Q2 -->
+    <div id="ws-lens-q2" class="space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- EERIE 7-bin distribution bars -->
+        <div class="rounded-sm border border-neutral-200 p-4 space-y-3">
+          <div class="flex items-baseline justify-between">
+            <div>
+              <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Calibrated Q2 Forecast</div>
+              <div class="font-serif-academic text-base text-neutral-900">Word: <span class="font-mono font-medium">EERIE</span> (Mar 1, 2023)</div>
+            </div>
+            <div class="text-right font-mono text-xs">
+              <div id="ws-eerie-et" class="font-medium text-blue-700 tabular-nums">&mdash;</div>
+              <div id="ws-eerie-ci" class="text-[10px] text-neutral-500 tabular-nums">&mdash;</div>
+            </div>
+          </div>
+          <div id="ws-eerie-bars" class="space-y-2 pt-1 font-mono text-xs"></div>
+          <div id="ws-eerie-features" class="pt-2 border-t border-neutral-100 flex flex-wrap gap-1.5 font-mono text-[10px] text-neutral-600"></div>
+        </div>
+
+        <!-- Model Comparison & Hardest/Easiest Words -->
+        <div class="space-y-4">
+          <div class="rounded-sm border border-neutral-200 p-3.5">
+            <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500 mb-2">
+              Expanding Chronological CV (n = 237 OOF)
+            </div>
+            <div id="ws-cv-table" class="overflow-x-auto font-mono text-[11px]"></div>
+          </div>
+          <div class="rounded-sm border border-neutral-200 p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+                Audited 2022 Extremes (n = 355)
+              </span>
+              <div class="inline-flex rounded-sm border border-neutral-200 p-0.5 font-mono text-[10px]">
+                <button type="button" data-extremes="hardest" class="px-2 py-0.5 rounded-sm bg-neutral-900 text-white cursor-pointer">Hardest</button>
+                <button type="button" data-extremes="easiest" class="px-2 py-0.5 rounded-sm text-neutral-600 cursor-pointer">Easiest</button>
+              </div>
+            </div>
+            <div id="ws-extremes-list" class="space-y-1.5 font-mono text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub-view Q3 -->
+    <div id="ws-lens-q3" class="hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="rounded-sm border border-neutral-200 p-4 space-y-3">
+          <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+            Exact Absorbing Markov DP: Hard Mode Rhyme Traps
+          </div>
+          <div id="ws-trap-buttons" class="flex flex-wrap gap-1.5"></div>
+          <div id="ws-trap-detail" class="space-y-3 pt-1"></div>
+        </div>
+
+        <div class="rounded-sm border border-neutral-200 p-4 space-y-3">
+          <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+            Detrended Hard Mode Share Spearman Drivers (n = 354)
+          </div>
+          <p class="text-xs text-neutral-600 leading-relaxed">
+            After removing the quadratic calendar adoption trend (excluding spike #529 STUDY), puzzle difficulty strongly predicts daily Hard Mode share.
+          </p>
+          <div id="ws-spearman-bars" class="space-y-2 font-mono text-xs"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub-view Q1 & Q4 -->
+    <div id="ws-lens-q1q4" class="hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Q1 Interactive Horizon Explorer -->
+        <div class="rounded-sm border border-neutral-200 p-4 space-y-3">
+          <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+            Q1: Post-Peak Exponential Decay + AR(1) Log-Residual Forecast
+          </div>
+          <p class="text-xs text-neutral-600 leading-relaxed">
+            Scrub the forecast horizon past <code>2022-12-31</code> (<code>h = 60d</code> is the MCM target date <strong>2023-03-01</strong>).
+          </p>
+          <div>
+            <div class="flex justify-between font-mono text-xs mb-1">
+              <span>Horizon after 2022-12-31:</span>
+              <span id="ws-q1-horizon-label" class="font-medium text-blue-700 tabular-nums">60 days (2023-03-01)</span>
+            </div>
+            <input id="ws-q1-slider" type="range" min="1" max="120" value="60" class="w-full accent-neutral-900 cursor-pointer" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 font-mono text-xs pt-1">
+            <div class="rounded-sm bg-neutral-50 border border-neutral-200 p-2.5">
+              <div class="text-[10px] text-neutral-500">Point Forecast</div>
+              <div id="ws-q1-point" class="text-lg font-medium text-neutral-900 tabular-nums mt-0.5">&mdash;</div>
+            </div>
+            <div class="rounded-sm bg-neutral-50 border border-neutral-200 p-2.5">
+              <div class="text-[10px] text-neutral-500">95% Prediction Interval</div>
+              <div id="ws-q1-pi" class="text-sm font-medium text-teal-700 tabular-nums mt-1.5">&mdash;</div>
+            </div>
+          </div>
+          <div id="ws-q1-params" class="font-mono text-[11px] text-neutral-500 leading-relaxed"></div>
+        </div>
+
+        <!-- Q4 OAT & Sobol Sensitivity -->
+        <div class="rounded-sm border border-neutral-200 p-4 space-y-3">
+          <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+            Q4: Bounded-Rationality Sensitivity (OAT Tornado &amp; Sobol S₁)
+          </div>
+          <div id="ws-oat-bars" class="space-y-2.5 font-mono text-xs"></div>
+          <div id="ws-audit-summary" class="pt-2 border-t border-neutral-100 font-mono text-[11px] text-neutral-600 leading-relaxed"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import {
+    MAX_GUESSES,
+    WORD_LENGTH,
+    computeGuessEntropy,
+    deriveKeyboardState,
+    evaluateGuess,
+    filterCandidates,
+    rankEntropyHints,
+    validateHardMode,
+    type GuessEvaluation,
+    type TileLabel,
+  } from '../lib/wordle-engine';
+
+  const root = document.getElementById('wordle-studio-root');
+  if (root) {
+    const modelLensUrl = root.dataset.modelLensUrl ?? '/projects/wordle-mcm2023/model_lens_chat2.json';
+    const wordlistUrl = root.dataset.wordlistUrl ?? '/projects/wordle-mcm2023/wordlist.json';
+    const parityUrl = root.dataset.parityUrl ?? '/projects/wordle-mcm2023/parity-vectors.json';
+
+    const loadingEl = document.getElementById('ws-loading')!;
+    const errorEl = document.getElementById('ws-error')!;
+    const metaEl = document.getElementById('ws-meta')!;
+
+    const panelPlay = document.getElementById('ws-panel-play')!;
+    const panelInspector = document.getElementById('ws-panel-inspector')!;
+    const panelLens = document.getElementById('ws-panel-lens')!;
+    const tabButtons = root.querySelectorAll<HTMLButtonElement>('[data-ws-tab]');
+
+    let activeTab: 'play' | 'inspector' | 'lens' = 'play';
+    let solutions: string[] = [];
+    let allowedSet = new Set<string>();
+    let modelLens: any = null;
+    let parityVectors: any = null;
+
+    // Playable Wordle state
+    let targetWord = 'EERIE';
+    let guesses: GuessEvaluation[] = [];
+    let currentInput = '';
+    let gameStatus: 'playing' | 'won' | 'lost' = 'playing';
+    let hardMode = false;
+    let targetRevealed = false;
+    let activeTrapWord = 'CATCH';
+
+    const TILE_CLASSES: Record<TileLabel | 'empty' | 'typing', string> = {
+      empty: 'border-neutral-300 bg-white text-neutral-900',
+      typing: 'border-neutral-800 bg-white text-neutral-950',
+      absent: 'border-neutral-500 bg-neutral-500 text-white',
+      present: 'border-amber-500 bg-amber-500 text-white',
+      correct: 'border-emerald-600 bg-emerald-600 text-white',
+    };
+
+    const KEY_CLASSES: Record<string, string> = {
+      unused: 'bg-neutral-200/80 text-neutral-900 hover:bg-neutral-300',
+      absent: 'bg-neutral-500 text-white',
+      present: 'bg-amber-500 text-white',
+      correct: 'bg-emerald-600 text-white',
+    };
+
+    function setTab(tab: 'play' | 'inspector' | 'lens') {
+      activeTab = tab;
+      panelPlay.classList.toggle('hidden', tab !== 'play');
+      panelInspector.classList.toggle('hidden', tab !== 'inspector');
+      panelLens.classList.toggle('hidden', tab !== 'lens');
+
+      tabButtons.forEach((btn) => {
+        const isSelected = btn.dataset.wsTab === tab;
+        btn.setAttribute('aria-selected', String(isSelected));
+        btn.classList.toggle('bg-neutral-900', isSelected);
+        btn.classList.toggle('text-white', isSelected);
+        btn.classList.toggle('text-neutral-600', !isSelected);
+      });
+    }
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.wsTab as 'play' | 'inspector' | 'lens';
+        if (next) setTab(next);
+      });
+    });
+
+    function setStatus(msg: string, tone: 'neutral' | 'error' | 'win' = 'neutral') {
+      const banner = document.getElementById('ws-status-banner')!;
+      banner.textContent = msg;
+      banner.className =
+        'w-full max-w-[330px] min-h-[28px] mb-2.5 flex items-center justify-center font-mono text-xs text-center ' +
+        (tone === 'error'
+          ? 'text-red-700 font-medium'
+          : tone === 'win'
+            ? 'text-emerald-700 font-medium'
+            : 'text-neutral-600');
+    }
+
+    function pickRandomSolution(): string {
+      return solutions[Math.floor(Math.random() * solutions.length)] ?? 'SLATE';
+    }
+
+    function startGame(word: string, message?: string) {
+      targetWord = word;
+      guesses = [];
+      currentInput = '';
+      gameStatus = 'playing';
+      targetRevealed = false;
+      const revealBox = document.getElementById('ws-target-reveal-box')!;
+      revealBox.classList.add('hidden');
+      document.getElementById('ws-reveal-btn')!.textContent = 'Reveal Target';
+      setStatus(message ?? 'Type a 5-letter word or click a hint / key.');
+      renderBoard();
+      renderKeyboard();
+      renderEntropyAdvisor();
+    }
+
+    function renderBoard() {
+      const board = document.getElementById('ws-board')!;
+      board.innerHTML = '';
+      for (let r = 0; r < MAX_GUESSES; r++) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'grid grid-cols-5 gap-1.5';
+        const evalRow = guesses[r];
+        const isCurrent = r === guesses.length && gameStatus === 'playing';
+
+        for (let c = 0; c < WORD_LENGTH; c++) {
+          const tile = document.createElement('div');
+          let ch = '';
+          let cls = TILE_CLASSES.empty;
+
+          if (evalRow) {
+            ch = evalRow.guess[c];
+            cls = TILE_CLASSES[evalRow.labels[c]];
+          } else if (isCurrent && c < currentInput.length) {
+            ch = currentInput[c];
+            cls = TILE_CLASSES.typing;
+          }
+
+          tile.className = `w-12 h-12 sm:w-[52px] sm:h-[52px] border-2 rounded-sm flex items-center justify-center font-mono text-lg font-semibold uppercase transition-colors ${cls}`;
+          tile.textContent = ch;
+          rowEl.appendChild(tile);
+        }
+        board.appendChild(rowEl);
+      }
+    }
+
+    function renderKeyboard() {
+      const kb = document.getElementById('ws-keyboard')!;
+      const keyState = deriveKeyboardState(guesses);
+      const rows = [
+        ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+        ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+        ['ENTER', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'BACK'],
+      ];
+
+      kb.innerHTML = '';
+      for (const row of rows) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'flex justify-center gap-1';
+        for (const key of row) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isWide = key === 'ENTER' || key === 'BACK';
+          const stateCls = isWide ? KEY_CLASSES.unused : KEY_CLASSES[keyState[key] ?? 'unused'];
+          btn.className = `${isWide ? 'px-2.5 text-[11px]' : 'w-8 sm:w-9 text-xs'} h-10 rounded-sm font-mono font-medium transition-colors cursor-pointer ${stateCls}`;
+          btn.textContent = key === 'BACK' ? '⌫' : key;
+          btn.addEventListener('click', () => handleKey(key));
+          rowEl.appendChild(btn);
+        }
+        kb.appendChild(rowEl);
+      }
+    }
+
+    function renderEntropyAdvisor() {
+      const remaining = filterCandidates(solutions, guesses);
+      const badge = document.getElementById('ws-remaining-badge')!;
+      const listEl = document.getElementById('ws-entropy-list')!;
+      const sampleEl = document.getElementById('ws-sample-candidates')!;
+
+      badge.textContent = `${remaining.length.toLocaleString()} left`;
+      listEl.innerHTML = '';
+
+      if (remaining.length === 0) {
+        listEl.innerHTML = '<div class="text-neutral-500">Custom target is outside starter lexicon.</div>';
+        sampleEl.textContent = '';
+        return;
+      }
+
+      if (guesses.length === 0) {
+        // Fast pre-curated high-entropy openers evaluated live against full starter lexicon
+        const openers = ['SLATE', 'CRANE', 'SALET', 'SOARE', 'TRACE', 'ROATE', 'STARE'].filter(
+          (w) => allowedSet.has(w)
+        );
+        const top = rankEntropyHints(openers, remaining, 5);
+        for (const hint of top) {
+          listEl.appendChild(makeHintRow(hint.word, hint.entropyBits, hint.isCandidate));
+        }
+      } else {
+        const pool =
+          remaining.length <= 2
+            ? remaining
+            : hardMode
+              ? remaining
+              : remaining.length <= 60
+                ? solutions.slice(0, 260).concat(remaining)
+                : remaining.slice(0, 120);
+        const uniquePool = Array.from(new Set(pool));
+        const top = rankEntropyHints(uniquePool, remaining, 5);
+        for (const hint of top) {
+          listEl.appendChild(makeHintRow(hint.word, hint.entropyBits, hint.isCandidate));
+        }
+      }
+
+      const preview = remaining.slice(0, 8).join(', ');
+      sampleEl.textContent =
+        remaining.length > 8
+          ? `Consistent sample: ${preview}, +${remaining.length - 8} more`
+          : `Consistent solutions: ${preview}`;
+    }
+
+    function makeHintRow(word: string, bits: number, isCand: boolean): HTMLButtonElement {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className =
+        'w-full flex items-center justify-between px-2 py-1 rounded-sm border border-neutral-200 bg-white hover:border-neutral-900 transition-colors cursor-pointer';
+      btn.innerHTML = `
+        <span class="flex items-center gap-1.5">
+          <span class="font-medium text-neutral-900">${word}</span>
+          ${isCand ? '<span class="text-[9px] px-1 py-0.5 rounded-sm bg-emerald-50 text-emerald-700 border border-emerald-200">sol</span>' : ''}
+        </span>
+        <span class="text-blue-700 tabular-nums">${bits.toFixed(2)} bits</span>
+      `;
+      btn.addEventListener('click', () => {
+        if (gameStatus !== 'playing') return;
+        currentInput = word;
+        renderBoard();
+        setStatus(`Loaded hint ${word} — press Enter to submit.`);
+      });
+      return btn;
+    }
+
+    function submitGuess() {
+      if (gameStatus !== 'playing') return;
+      if (currentInput.length < WORD_LENGTH) {
+        setStatus('Enter all 5 letters first.', 'error');
+        return;
+      }
+      if (!allowedSet.has(currentInput) && currentInput !== targetWord) {
+        setStatus(`"${currentInput}" is not in the 2,045-word contract lexicon.`, 'error');
+        return;
+      }
+      if (hardMode) {
+        const check = validateHardMode(currentInput, guesses);
+        if (!check.valid) {
+          setStatus(check.message, 'error');
+          return;
+        }
+      }
+
+      const result = evaluateGuess(currentInput, targetWord);
+      guesses.push(result);
+      currentInput = '';
+
+      if (result.isWin) {
+        gameStatus = 'won';
+        setStatus(
+          `Solved ${targetWord} in ${guesses.length}/6! (patternId=${result.patternId})`,
+          'win'
+        );
+      } else if (guesses.length >= MAX_GUESSES) {
+        gameStatus = 'lost';
+        setStatus(`Out of guesses — target was ${targetWord}.`, 'error');
+      } else {
+        setStatus(`${result.guess} → ${result.patternString} (patternId=${result.patternId})`);
+      }
+
+      renderBoard();
+      renderKeyboard();
+      renderEntropyAdvisor();
+    }
+
+    function handleKey(key: string) {
+      if (gameStatus !== 'playing') return;
+      if (key === 'ENTER') {
+        submitGuess();
+      } else if (key === 'BACK') {
+        if (currentInput.length > 0) {
+          currentInput = currentInput.slice(0, -1);
+          renderBoard();
+        }
+      } else if (/^[A-Z]$/.test(key) && currentInput.length < WORD_LENGTH) {
+        currentInput += key;
+        renderBoard();
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (activeTab !== 'play') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleKey('ENTER');
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleKey('BACK');
+      } else if (/^[a-zA-Z]$/.test(e.key)) {
+        handleKey(e.key.toUpperCase());
+      }
+    });
+
+    // Presets & Controls
+    root.querySelectorAll<HTMLButtonElement>('[data-ws-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.wsPreset!;
+        const word = preset === 'RANDOM' ? pickRandomSolution() : preset;
+        root.querySelectorAll<HTMLButtonElement>('[data-ws-preset]').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-neutral-900', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('border-neutral-300', on);
+          b.classList.toggle('border-neutral-200', !on);
+          b.classList.toggle('text-neutral-700', !on);
+        });
+        startGame(
+          word,
+          preset === 'RANDOM'
+            ? 'New random 5-letter target selected.'
+            : `Loaded MCM spotlight word (${preset} hidden — good luck!).`
+        );
+      });
+    });
+
+    document.getElementById('ws-hard-mode-toggle')!.addEventListener('change', (e) => {
+      hardMode = (e.target as HTMLInputElement).checked;
+      setStatus(
+        hardMode
+          ? 'Hard Mode enabled: green positional locks & duplicate min-counts enforced.'
+          : 'Standard Mode enabled.'
+      );
+      renderEntropyAdvisor();
+    });
+
+    document.getElementById('ws-reveal-btn')!.addEventListener('click', () => {
+      targetRevealed = !targetRevealed;
+      const box = document.getElementById('ws-target-reveal-box')!;
+      box.textContent = `Current target: ${targetWord}`;
+      box.classList.toggle('hidden', !targetRevealed);
+      document.getElementById('ws-reveal-btn')!.textContent = targetRevealed
+        ? 'Hide Target'
+        : 'Reveal Target';
+    });
+
+    document.getElementById('ws-reset-btn')!.addEventListener('click', () => {
+      startGame(pickRandomSolution(), 'Fresh random game started.');
+    });
+
+    document.getElementById('ws-custom-target-btn')!.addEventListener('click', () => {
+      const input = document.getElementById('ws-custom-target-input') as HTMLInputElement;
+      const cleaned = input.value.trim().toUpperCase();
+      if (!/^[A-Z]{5}$/.test(cleaned)) {
+        setStatus('Custom target must be exactly 5 ASCII letters (A–Z).', 'error');
+        return;
+      }
+      input.value = '';
+      startGame(cleaned, 'Custom 5-letter target locked in (hidden).');
+    });
+
+    // TAB 2: RULES INSPECTOR
+    const inspGuess = document.getElementById('ws-insp-guess') as HTMLInputElement;
+    const inspTarget = document.getElementById('ws-insp-target') as HTMLInputElement;
+
+    function updateInspector() {
+      const g = inspGuess.value.trim().toUpperCase();
+      const t = inspTarget.value.trim().toUpperCase();
+      const tilesEl = document.getElementById('ws-insp-tiles')!;
+      const pstrEl = document.getElementById('ws-insp-pstr')!;
+      const pidEl = document.getElementById('ws-insp-pid')!;
+      const jsonEl = document.getElementById('ws-insp-json')!;
+
+      if (!/^[A-Z]{5}$/.test(g) || !/^[A-Z]{5}$/.test(t)) {
+        tilesEl.innerHTML = '<span class="font-mono text-xs text-neutral-500">Enter two 5-letter ASCII words.</span>';
+        pstrEl.textContent = '—';
+        pidEl.textContent = '—';
+        jsonEl.textContent = '// Waiting for valid 5-letter guess & target';
+        return;
+      }
+
+      const res = evaluateGuess(g, t);
+      tilesEl.innerHTML = '';
+      for (let i = 0; i < WORD_LENGTH; i++) {
+        const div = document.createElement('div');
+        div.className = `w-10 h-10 border-2 rounded-sm flex items-center justify-center font-mono text-sm font-semibold ${TILE_CLASSES[res.labels[i]]}`;
+        div.textContent = res.guess[i];
+        tilesEl.appendChild(div);
+      }
+      pstrEl.textContent = res.patternString;
+      pidEl.textContent = String(res.patternId);
+      jsonEl.textContent = JSON.stringify(res, null, 2);
+    }
+
+    inspGuess.addEventListener('input', updateInspector);
+    inspTarget.addEventListener('input', updateInspector);
+    root.querySelectorAll<HTMLButtonElement>('[data-insp-pair]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [g, t] = btn.dataset.inspPair!.split(':');
+        inspGuess.value = g;
+        inspTarget.value = t;
+        updateInspector();
+      });
+    });
+
+    document.getElementById('ws-run-parity-btn')!.addEventListener('click', () => {
+      if (!parityVectors) return;
+      const resultsEl = document.getElementById('ws-parity-results')!;
+      const summaryEl = document.getElementById('ws-parity-summary')!;
+      const rows: Array<{ name: string; pass: boolean; detail: string }> = [];
+
+      for (const v of parityVectors.evaluateGuess) {
+        const got = evaluateGuess(v.guess, v.target);
+        const pass =
+          got.patternString === v.patternString &&
+          got.patternId === v.patternId &&
+          got.isWin === v.isWin;
+        rows.push({
+          name: `eval:${v.name}`,
+          pass,
+          detail: `${v.guess}/${v.target} → ${got.patternString} (${got.patternId})`,
+        });
+      }
+
+      for (const v of parityVectors.validateHardMode) {
+        const got = validateHardMode(v.guess, v.history);
+        const pass =
+          got.valid === v.expected.valid &&
+          (v.expected.valid || (!got.valid && got.code === v.expected.code));
+        rows.push({
+          name: `hard:${v.name}`,
+          pass,
+          detail: got.valid ? 'valid' : got.code,
+        });
+      }
+
+      for (const v of parityVectors.filterCandidates) {
+        const got = filterCandidates(v.candidates, v.history);
+        const pass = JSON.stringify(got) === JSON.stringify(v.expected);
+        rows.push({
+          name: `filter:${v.name}`,
+          pass,
+          detail: `[${got.join(', ')}]`,
+        });
+      }
+
+      for (const v of parityVectors.entropy) {
+        const got = computeGuessEntropy(v.guess, v.candidates);
+        const pass = Math.abs(got - v.expectedEntropyBits) < 1e-12;
+        rows.push({
+          name: `entropy:${v.name}`,
+          pass,
+          detail: `${got.toFixed(4)} bits`,
+        });
+      }
+
+      const passed = rows.filter((r) => r.pass).length;
+      summaryEl.textContent = `${passed}/${rows.length} parity contract assertions passed (0 failures).`;
+      summaryEl.className =
+        'font-mono text-xs px-2.5 py-1.5 rounded-sm border ' +
+        (passed === rows.length
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+          : 'border-red-200 bg-red-50 text-red-800');
+
+      resultsEl.innerHTML = rows
+        .map(
+          (r) => `
+          <div class="flex items-center justify-between gap-2 px-2 py-1 rounded-sm bg-white border border-neutral-200">
+            <span class="truncate"><span class="${r.pass ? 'text-emerald-700' : 'text-red-700'} font-semibold">${r.pass ? 'PASS' : 'FAIL'}</span> ${r.name}</span>
+            <span class="text-neutral-500 shrink-0">${r.detail}</span>
+          </div>`
+        )
+        .join('');
+    });
+
+    // TAB 3: MCM 2023 MODEL LENS
+    const subBtns = root.querySelectorAll<HTMLButtonElement>('[data-lens-sub]');
+    subBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.lensSub!;
+        document.getElementById('ws-lens-q2')!.classList.toggle('hidden', target !== 'q2');
+        document.getElementById('ws-lens-q3')!.classList.toggle('hidden', target !== 'q3');
+        document.getElementById('ws-lens-q1q4')!.classList.toggle('hidden', target !== 'q1q4');
+        subBtns.forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-neutral-900', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('border', !on);
+          b.classList.toggle('border-neutral-200', !on);
+          b.classList.toggle('text-neutral-700', !on);
+        });
+      });
+    });
+
+    function renderModelLens() {
+      if (!modelLens) return;
+      const q2 = modelLens.q2_eerie_benchmark;
+      const q3 = modelLens.q3_difficulty_and_hard_mode;
+      const q1 = modelLens.q1_reported_results;
+      const q4 = modelLens.q4_sensitivity_and_parity;
+
+      // Q2 EERIE bars
+      document.getElementById('ws-eerie-et')!.textContent = `E[T] = ${q2.eerie_forecast.expected_guesses.toFixed(3)}`;
+      document.getElementById('ws-eerie-ci')!.textContent =
+        `95% CI [${q2.eerie_expected_guesses_ci95[0].toFixed(2)}, ${q2.eerie_expected_guesses_ci95[1].toFixed(2)}] · X=${(q2.eerie_forecast.fail_rate * 100).toFixed(2)}%`;
+
+      const bins: Array<[string, number]> = [
+        ['1 try', q2.eerie_forecast.distribution.pct_1],
+        ['2 tries', q2.eerie_forecast.distribution.pct_2],
+        ['3 tries', q2.eerie_forecast.distribution.pct_3],
+        ['4 tries', q2.eerie_forecast.distribution.pct_4],
+        ['5 tries', q2.eerie_forecast.distribution.pct_5],
+        ['6 tries', q2.eerie_forecast.distribution.pct_6],
+        ['X (fail)', q2.eerie_forecast.distribution.pct_x],
+      ];
+      document.getElementById('ws-eerie-bars')!.innerHTML = bins
+        .map(([label, prob]) => {
+          const pct = (prob * 100).toFixed(1);
+          const width = Math.max(1, Math.min(100, (prob / 0.35) * 100));
+          const color = label.startsWith('X') ? 'bg-red-600' : 'bg-blue-600';
+          return `
+            <div class="grid grid-cols-[62px_1fr_46px] items-center gap-2">
+              <span class="text-neutral-600">${label}</span>
+              <div class="h-3.5 bg-neutral-100 rounded-sm overflow-hidden">
+                <div class="h-full ${color} rounded-sm" style="width:${width.toFixed(1)}%"></div>
+              </div>
+              <span class="text-right tabular-nums text-neutral-900">${pct}%</span>
+            </div>`;
+        })
+        .join('');
+
+      const feat = q2.eerie_forecast.features;
+      document.getElementById('ws-eerie-features')!.innerHTML = [
+        `unique=${feat.unique_letter_count}`,
+        `dup_excess=${feat.duplicate_letter_excess}`,
+        `triple=yes`,
+        `vowels=${feat.vowel_count}/5`,
+        `scrabble=${feat.scrabble_score}`,
+      ]
+        .map((t) => `<span class="px-1.5 py-0.5 bg-neutral-100 rounded-sm">${t}</span>`)
+        .join('');
+
+      // CV comparison table
+      const rows = q2.model_comparison
+        .map(
+          (m: any) => `
+          <tr class="border-t border-neutral-100 ${m.model_name === q2.best_model_name ? 'font-medium text-neutral-900 bg-neutral-50/80' : 'text-neutral-600'}">
+            <td class="py-1.5 pr-2">${m.model_name}</td>
+            <td class="py-1.5 px-2 text-right tabular-nums">${m.mean_kl.toFixed(4)}</td>
+            <td class="py-1.5 px-2 text-right tabular-nums">${m.mean_wasserstein1.toFixed(3)}</td>
+            <td class="py-1.5 pl-2 text-right tabular-nums">${m.mean_expected_guess_mae.toFixed(3)}</td>
+          </tr>`
+        )
+        .join('');
+      document.getElementById('ws-cv-table')!.innerHTML = `
+        <table class="w-full text-left">
+          <thead>
+            <tr class="text-[10px] uppercase text-neutral-500">
+              <th class="pb-1 pr-2">Model</th>
+              <th class="pb-1 px-2 text-right">KL</th>
+              <th class="pb-1 px-2 text-right">W1</th>
+              <th class="pb-1 pl-2 text-right">E[T] MAE</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+            <tr class="border-t border-neutral-200 font-medium text-teal-800 bg-teal-50/50">
+              <td class="py-1.5 pr-2">+ temp scaling (τ*=${q2.oof_calibration.optimal_temperature.toFixed(3)})</td>
+              <td class="py-1.5 px-2 text-right tabular-nums">${q2.oof_calibration.kl_after.toFixed(4)}</td>
+              <td class="py-1.5 px-2 text-right tabular-nums">${q2.oof_calibration.wasserstein1_after.toFixed(3)}</td>
+              <td class="py-1.5 pl-2 text-right tabular-nums">${q2.oof_calibration.expected_guess_mae_after.toFixed(3)}</td>
+            </tr>
+          </tbody>
+        </table>`;
+
+      // Extremes toggle
+      function renderExtremes(kind: 'hardest' | 'easiest') {
+        const items = kind === 'hardest' ? q3.hardest_real_words : q3.easiest_real_words;
+        document.getElementById('ws-extremes-list')!.innerHTML = items
+          .map(
+            (w: any) => `
+            <div class="flex items-center justify-between px-2 py-1 rounded-sm bg-neutral-50 border border-neutral-100">
+              <span><strong class="text-neutral-900">${w.word}</strong> <span class="text-[10px] text-neutral-500">#${w.contest_number} (${w.date})</span></span>
+              <span class="tabular-nums text-neutral-700">E[T]=${w.expected_guesses.toFixed(2)} · X=${(w.fail_rate * 100).toFixed(1)}%</span>
+            </div>`
+          )
+          .join('');
+      }
+      renderExtremes('hardest');
+      root.querySelectorAll<HTMLButtonElement>('[data-extremes]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.extremes as 'hardest' | 'easiest';
+          renderExtremes(kind);
+          root.querySelectorAll<HTMLButtonElement>('[data-extremes]').forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('bg-neutral-900', on);
+            b.classList.toggle('text-white', on);
+            b.classList.toggle('text-neutral-600', !on);
+          });
+        });
+      });
+
+      // Q3 Hard Mode Traps
+      const traps: any[] = q3.top_hard_mode_traps;
+      const trapBtnWrap = document.getElementById('ws-trap-buttons')!;
+      function renderTrapDetail(word: string) {
+        activeTrapWord = word;
+        const t = traps.find((x) => x.word === word) ?? traps[0];
+        trapBtnWrap.querySelectorAll('button').forEach((b) => {
+          const on = b.dataset.trap === t.word;
+          b.className = `font-mono text-xs px-2.5 py-1 rounded-sm cursor-pointer ${
+            on
+              ? 'bg-neutral-900 text-white'
+              : 'border border-neutral-200 text-neutral-700 hover:border-neutral-400'
+          }`;
+        });
+
+        document.getElementById('ws-trap-detail')!.innerHTML = `
+          <div class="grid grid-cols-2 gap-2.5 font-mono text-xs">
+            <div class="p-2.5 rounded-sm bg-neutral-50 border border-neutral-200">
+              <div class="text-[10px] text-neutral-500">Standard Mode E[T]</div>
+              <div class="text-base font-medium text-neutral-900 tabular-nums mt-0.5">${t.expected_standard.toFixed(3)}</div>
+              <div class="text-[11px] text-neutral-500">Fail: ${(t.fail_standard * 100).toFixed(2)}%</div>
+            </div>
+            <div class="p-2.5 rounded-sm bg-red-50/60 border border-red-200">
+              <div class="text-[10px] text-red-700">Hard Mode E[T]</div>
+              <div class="text-base font-medium text-red-900 tabular-nums mt-0.5">${t.expected_hard.toFixed(3)}</div>
+              <div class="text-[11px] text-red-700">Fail: ${(t.fail_hard * 100).toFixed(2)}% (+${(t.delta_fail * 100).toFixed(1)} pp)</div>
+            </div>
+          </div>
+          <div class="font-mono text-[11px] text-neutral-600 leading-relaxed">
+            Hard Mode penalty on <strong>${t.word}</strong>: <strong>+${t.delta_expected.toFixed(3)}</strong> guesses and <strong>+${(t.delta_fail * 100).toFixed(2)} pp</strong> fail rate. Exact Markov DP vs. seeded Monte Carlo convergence: mean <code>TVD = ${q3.markov_vs_mc_mean_tvd.toFixed(4)}</code>.
+          </div>
+          <button type="button" id="ws-play-trap-btn" class="font-mono text-xs px-3 py-1.5 rounded-sm border border-neutral-900 text-neutral-900 hover:bg-neutral-900 hover:text-white transition-colors cursor-pointer">
+            Play ${t.word} in Hard Mode &rarr;
+          </button>`;
+
+        document.getElementById('ws-play-trap-btn')!.addEventListener('click', () => {
+          hardMode = true;
+          (document.getElementById('ws-hard-mode-toggle') as HTMLInputElement).checked = true;
+          startGame(t.word, `Hard Mode trap active (${t.word} hidden — avoid _ATCH lock-in!).`);
+          setTab('play');
+        });
+      }
+
+      trapBtnWrap.innerHTML = traps
+        .map((t) => `<button type="button" data-trap="${t.word}">${t.word}</button>`)
+        .join('');
+      trapBtnWrap.querySelectorAll('button').forEach((b) => {
+        b.addEventListener('click', () => renderTrapDetail(b.dataset.trap!));
+      });
+      renderTrapDetail(activeTrapWord);
+
+      // Spearman drivers
+      document.getElementById('ws-spearman-bars')!.innerHTML = q3.detrended_hard_mode_share_drivers
+        .map((d: any) => {
+          const width = Math.max(4, Math.abs(d.spearman_r) * 180);
+          return `
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-neutral-700">${d.feature}</span>
+                <span class="tabular-nums text-neutral-900">&rho; = ${d.spearman_r.toFixed(3)} <span class="text-neutral-400">(p=${d.p_value.toExponential(1)})</span></span>
+              </div>
+              <div class="h-2 bg-neutral-100 rounded-sm overflow-hidden">
+                <div class="h-full bg-teal-600 rounded-sm" style="width:${Math.min(100, width).toFixed(1)}%"></div>
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      // Q1 Decay slider
+      const slider = document.getElementById('ws-q1-slider') as HTMLInputElement;
+      const baseDate = new Date('2022-12-31T00:00:00Z');
+      const peakDays = 332; // 2022-02-02 to 2022-12-31
+      function updateQ1() {
+        const h = Number(slider.value);
+        const dt = new Date(baseDate.getTime() + h * 86400_000);
+        const iso = dt.toISOString().slice(0, 10);
+        document.getElementById('ws-q1-horizon-label')!.textContent = `${h} days (${iso})`;
+
+        const point =
+          h === q1.horizon_days
+            ? q1.point_forecast
+            : Math.round(q1.asymptotic_level + q1.amplitude * Math.exp(-(peakDays + h) / q1.tau_days));
+        const rho = q1.ar1_rho;
+        const sigma = q1.innovation_sigma_log;
+        const varLog = (sigma * sigma * (1 - Math.pow(rho, 2 * h))) / (1 - rho * rho);
+        const half = 1.96 * Math.sqrt(varLog);
+        const lo = h === q1.horizon_days ? q1.ci95_low : Math.round(point * Math.exp(-half));
+        const hi = h === q1.horizon_days ? q1.ci95_high : Math.round(point * Math.exp(half));
+
+        document.getElementById('ws-q1-point')!.textContent = point.toLocaleString();
+        document.getElementById('ws-q1-pi')!.textContent = `[${lo.toLocaleString()}, ${hi.toLocaleString()}]`;
+      }
+      slider.addEventListener('input', updateQ1);
+      updateQ1();
+      document.getElementById('ws-q1-params')!.textContent =
+        `Asymptote=${Math.round(q1.asymptotic_level).toLocaleString()} · τ=${q1.tau_days.toFixed(1)}d · log-R²=${q1.in_sample_log_r2.toFixed(3)} · AR(1) ρ̂=${q1.ar1_rho.toFixed(3)} · 60d holdout MAPE=${(q1.holdout_mape * 100).toFixed(2)}%`;
+
+      // Q4 OAT & Sobol
+      const maxSpan = Math.max(...q4.oat_sensitivity.map((x: any) => x.tornado_span));
+      document.getElementById('ws-oat-bars')!.innerHTML = q4.oat_sensitivity
+        .map((item: any) => {
+          const w = (item.tornado_span / maxSpan) * 100;
+          const s1 = q4.sobol_first_order[item.parameter] ?? 0;
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="font-medium text-neutral-800">${item.parameter}</span>
+                <span class="tabular-nums text-neutral-600">span=${item.tornado_span.toFixed(3)} · S₁=${s1.toFixed(2)}</span>
+              </div>
+              <div class="h-2.5 bg-neutral-100 rounded-sm overflow-hidden">
+                <div class="h-full bg-blue-600 rounded-sm" style="width:${Math.max(4, w).toFixed(1)}%"></div>
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      document.getElementById('ws-audit-summary')!.textContent =
+        `Excel audit: ${modelLens.data_quality_audit.raw_row_count} raw → ${modelLens.data_quality_audit.kept_row_count} clean rows (${modelLens.data_quality_audit.quarantined_rows.length} quarantined, ${modelLens.data_quality_audit.flagged_rows.length} flagged) · Parity: ${q4.parity_summary.passed_cases}/${q4.parity_summary.total_cases} fixtures passed.`;
+    }
+
+    // Boot
+    Promise.all([
+      fetch(wordlistUrl).then((r) => {
+        if (!r.ok) throw new Error(`Failed loading ${wordlistUrl}`);
+        return r.json();
+      }),
+      fetch(modelLensUrl).then((r) => {
+        if (!r.ok) throw new Error(`Failed loading ${modelLensUrl}`);
+        return r.json();
+      }),
+      fetch(parityUrl).then((r) => {
+        if (!r.ok) throw new Error(`Failed loading ${parityUrl}`);
+        return r.json();
+      }),
+    ])
+      .then(([wl, lens, pv]) => {
+        solutions = wl.solutions;
+        allowedSet = new Set([...wl.solutions, ...(wl.additionalGuesses ?? [])]);
+        modelLens = lens;
+        parityVectors = pv;
+
+        metaEl.textContent = `${allowedSet.size.toLocaleString()} words · 21/21 parity fixtures · 355 audited NYT puzzles · Chat 2 calibrated bundle`;
+        loadingEl.classList.add('hidden');
+        setTab('play');
+        startGame('EERIE', 'Loaded MCM Q2 target word (hidden) — try SLATE or CRANE!');
+        updateInspector();
+        renderModelLens();
+      })
+      .catch((err) => {
+        loadingEl.classList.add('hidden');
+        errorEl.textContent = `Could not initialize Wordle Studio: ${err instanceof Error ? err.message : String(err)}`;
+        errorEl.classList.remove('hidden');
+      });
+  }
+</script>

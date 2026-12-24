@@ -1,0 +1,54 @@
+---
+title: "UCLA Dragon Boat: Type-Safe Astro 5 & Zero-Code Officer CMS Refactor"
+summary: "Production static web platform for UCLA Dragon Boat refactored from legacy HTML into Astro 5, strict Zod-validated YAML content, Pages CMS handoff, automated Sharp WebP optimization, and WCAG 2.1 AA Playwright CI gates."
+date: 2026-12-21
+category: "swe"
+stack: ["Astro 5", "TypeScript", "Tailwind CSS 4", "Zod", "Vitest", "Playwright", "axe-core"]
+repoUrl: "https://github.com/UCLADB/UCLADB.github.io"
+liveUrl: "https://ucladb.github.io/"
+featured: false
+status: "shipped"
+---
+
+import Callout from '../../components/Callout.astro';
+import UclaDbPreview from '../../components/UclaDbPreview.astro';
+
+<div class="not-prose my-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Mobile Performance</div>
+    <div class="mt-1 font-mono text-xl font-medium text-blue-700 tabular-nums">80 &rarr; 95</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">Desktop 97 &rarr; 100</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Accessibility</div>
+    <div class="mt-1 font-mono text-xl font-medium text-emerald-700 tabular-nums">69 &rarr; 100</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">WCAG 2.1 AA axe-core gated</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Media Pipeline</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">367 WebP</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">compiled across 25 pages</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">CI Test Suite</div>
+    <div class="mt-1 font-mono text-xl font-medium text-teal-700 tabular-nums">100% Pass</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">astro check + Vitest + E2E</div>
+  </div>
+</div>
+
+## 1. Interactive Benchmarks &amp; Live Site Explorer
+
+Explore the verified before-and-after Lighthouse scores, inspect the officer-facing YAML content contracts, or toggle directly to the embedded live site preview below. For the full engineering postmortem covering the legacy cutover and CI accessibility fixes, see [Handing Off a Club Website](/writing/ucladb-astro-refactor).
+
+<UclaDbPreview />
+
+---
+
+## 2. Architecture for Zero-Code Annual Officer Handoffs
+
+Student organization websites typically decay because annual cabinet turnover leaves non-technical officers editing fragile raw HTML. This refactor decouples club data from presentation so future webmasters never need to touch `.astro`, `.ts`, or `.css` files:
+
+- **10 Typed YAML Content Modules (`src/content/`):** Cabinet rosters, recruitment schedules, FAQs, sponsors, announcements, club history, alumni archive, and race results live in concise YAML files paired with structured asset folders under `src/assets/`.
+- **Optional Pages CMS (`/admin/`):** Configured via `.pages.yml` so officers can update content and upload race photos through a browser GUI; each edit commits back to GitHub and triggers full CI verification before deployment.
+- **Strict Build-Time Integrity (`Zod` + `Vitest`):** `tests/content.test.ts` validates every YAML file against `src/lib/schemas.ts`, enforces 1:1 synchronization between `gallery.yaml` and `src/assets/gallery/*`, rejects spaces or oversized uploads (`> 15 MB`), and fails the build on any missing image reference.
+- **Automated Media &amp; Accessibility Gating:** `astro:assets` + Sharp compiles raw DSLR race photography into 367 responsive WebP derivatives, while Playwright + `@axe-core/playwright` gates every PR across desktop (`1280×800`) and mobile (`390×844`) viewports for broken images, lightbox keyboard navigation, legacy URL redirects (`/about/` &rarr; `/team/`, `/join/` &rarr; `/recruitment/`), and WCAG 2.1 AA contrast compliance.

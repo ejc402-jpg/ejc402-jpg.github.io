@@ -1,0 +1,483 @@
+{
+  "schema_version": "2.0.0",
+  "chat_stage": "chat2",
+  "package": "wordle_mcm2023",
+  "raw_excel_audit": {
+    "path": "data/raw/2023_MCM_Problem_C_Data.xlsx",
+    "status": "ok",
+    "sheet_name": 0,
+    "header_row": 1,
+    "expected_columns": [
+      "Date",
+      "Contest number",
+      "Word",
+      "Number of reported results",
+      "Number in hard mode",
+      "1 try",
+      "2 tries",
+      "3 tries",
+      "4 tries",
+      "5 tries",
+      "6 tries",
+      "7 or more tries (X)"
+    ],
+    "found_columns": [
+      "Date",
+      "Contest number",
+      "Word",
+      "Number of reported results",
+      "Number in hard mode",
+      "1 try",
+      "2 tries",
+      "3 tries",
+      "4 tries",
+      "5 tries",
+      "6 tries",
+      "7 or more tries (X)"
+    ],
+    "normalized_headers": {
+      "Number of  reported results": "Number of reported results"
+    },
+    "dropped_empty_columns": [
+      "Unnamed: 0"
+    ],
+    "missing_columns": [],
+    "extra_columns": []
+  },
+  "data_quality_audit": {
+    "policy": "quarantine_malformed_drop_and_flag_anomalies",
+    "raw_row_count": 359,
+    "kept_row_count": 355,
+    "quarantined_rows": [
+      {
+        "date": "2022-04-29",
+        "contest_number": 314,
+        "raw_word": "tash",
+        "reason": "invalid_length_4 ('tash')"
+      },
+      {
+        "date": "2022-11-26",
+        "contest_number": 525,
+        "raw_word": "clen",
+        "reason": "invalid_length_4 ('clen')"
+      },
+      {
+        "date": "2022-12-11",
+        "contest_number": 540,
+        "raw_word": "na\u00efve",
+        "reason": "non_ascii_word ('na\u00efve')"
+      },
+      {
+        "date": "2022-12-16",
+        "contest_number": 545,
+        "raw_word": "rprobe",
+        "reason": "invalid_length_6 ('rprobe')"
+      }
+    ],
+    "flagged_rows": [
+      {
+        "date": "2022-03-27",
+        "contest_number": 281,
+        "word": "NYMPH",
+        "flag": "pct_sum_out_of_range",
+        "detail": "raw percentage sum=126.0 outside [98, 102] (normalized)"
+      },
+      {
+        "date": "2022-10-05",
+        "contest_number": 473,
+        "word": "MARXH",
+        "flag": "suspect_orthography",
+        "detail": "word contains rare/non-English bigram 'XH'"
+      },
+      {
+        "date": "2022-11-30",
+        "contest_number": 529,
+        "word": "STUDY",
+        "flag": "hard_mode_share_spike",
+        "detail": "hard_mode_share=0.9362 (2405/2569) exceeds 5x median (0.0833)"
+      }
+    ]
+  },
+  "training_source": "data/raw/2023_MCM_Problem_C_Data.xlsx",
+  "n_rows": 355,
+  "date_min": "2022-01-07",
+  "date_max": "2022-12-31",
+  "hard_mode_share_summary": {
+    "formula": "clip(hard_mode_count / reported_results, 0.0, 1.0)",
+    "min_share": 0.011709331786024485,
+    "median_share": 0.08334483615382492,
+    "max_share": 0.9361619307123394,
+    "clipped_count": 0
+  },
+  "q1_reported_results": {
+    "excluded_flagged_contests": [
+      529
+    ],
+    "peak_date": "2022-02-02",
+    "last_observed_date": "2022-12-31",
+    "forecast_date": "2023-03-01",
+    "horizon_days": 60,
+    "n_post_peak_rows": 328,
+    "asymptotic_level": 23950.484180915002,
+    "amplitude": 330008.10112744675,
+    "tau_days": 55.94715166916502,
+    "ar1_rho": 0.5295096680448317,
+    "innovation_sigma_log": 0.07339903969578618,
+    "in_sample_log_r2": 0.9884936056759073,
+    "holdout_days": 60,
+    "holdout_mape": 0.1742514499987876,
+    "holdout_rmse": 4571.167720014477,
+    "point_forecast": 24249,
+    "ci95_low": 20467,
+    "ci95_high": 28731
+  },
+  "q2_eerie_benchmark": {
+    "n_splits": 4,
+    "feature_guard": {
+      "feature_columns": [
+        "unique_letter_count",
+        "duplicate_letter_excess",
+        "max_letter_multiplicity",
+        "has_triple_letter",
+        "vowel_count",
+        "vowel_ratio",
+        "rare_letter_count",
+        "mean_english_letter_freq",
+        "min_english_letter_freq",
+        "scrabble_score",
+        "common_suffix_flag",
+        "adjacent_repeat_count"
+      ],
+      "columns_sha256": "cde81e189f22e80008d3a87dd0d8c759f12741a319a3f0b64bac7111cf9da090",
+      "n_features": 12
+    },
+    "model_comparison": [
+      {
+        "model_name": "guarded_knn",
+        "n_oof_rows": 237,
+        "mean_expected_guess_mae": 0.2547834535175919,
+        "mean_expected_guess_rmse": 0.3216435514174654,
+        "mean_tvd": 0.11583995893131435,
+        "mean_wasserstein1": 0.28082644839522664,
+        "mean_kl": 0.06139014198266736,
+        "mean_jsd": 0.0156473939416251,
+        "mean_brier": 0.015831383734875592,
+        "fail_rate_ece": 0.004226468291290912,
+        "eerie_expected_guesses": 4.501626466228171,
+        "eerie_fail_rate": 0.05601281140303678
+      },
+      {
+        "model_name": "guarded_ordinal_logit",
+        "n_oof_rows": 237,
+        "mean_expected_guess_mae": 0.2299930857322839,
+        "mean_expected_guess_rmse": 0.2967067831925561,
+        "mean_tvd": 0.10977319069050921,
+        "mean_wasserstein1": 0.26198706381951004,
+        "mean_kl": 0.056055110734545735,
+        "mean_jsd": 0.014347175625215957,
+        "mean_brier": 0.014326347250933357,
+        "fail_rate_ece": 0.004201925172561197,
+        "eerie_expected_guesses": 4.674851214634084,
+        "eerie_fail_rate": 0.05344049924771744
+      },
+      {
+        "model_name": "guarded_blend",
+        "n_oof_rows": 237,
+        "mean_expected_guess_mae": 0.23167725306345638,
+        "mean_expected_guess_rmse": 0.2977198691009182,
+        "mean_tvd": 0.1089141873095647,
+        "mean_wasserstein1": 0.2620385510591616,
+        "mean_kl": 0.0551118825956835,
+        "mean_jsd": 0.014169966269282878,
+        "mean_brier": 0.01407077548571272,
+        "fail_rate_ece": 0.004210515264116595,
+        "eerie_expected_guesses": 4.614222552692014,
+        "eerie_fail_rate": 0.054340808502079216
+      }
+    ],
+    "best_model_name": "guarded_blend",
+    "oof_calibration": {
+      "optimal_temperature": 0.9018096380927645,
+      "kl_before": 0.0551118825956835,
+      "kl_after": 0.053011094495985366,
+      "tvd_after": 0.1033175212269815,
+      "wasserstein1_after": 0.25008658757650964,
+      "expected_guess_mae_after": 0.22998623720255365,
+      "fail_rate_ece_after": 0.0012845411009294733,
+      "solve_in_4_ece_after": 0.018424012185033138,
+      "bootstrap_ci95_kl": [
+        0.053011094495985366,
+        0.045258017136352455,
+        0.06281747964150845
+      ],
+      "bootstrap_ci95_wasserstein1": [
+        0.25008658757650964,
+        0.2320010570427458,
+        0.2671371926759371
+      ],
+      "bootstrap_ci95_expected_guess_mae": [
+        0.22998623720255365,
+        0.20729479388195698,
+        0.248408556509345
+      ]
+    },
+    "eerie_forecast": {
+      "word": "EERIE",
+      "distribution": {
+        "pct_1": 0.0010624619240532217,
+        "pct_2": 0.029904311322400706,
+        "pct_3": 0.14159813742649227,
+        "pct_4": 0.2859358716460794,
+        "pct_5": 0.30449025094329024,
+        "pct_6": 0.189975947735711,
+        "pct_x": 0.047033019001973146
+      },
+      "expected_guesses": 4.620947057577178,
+      "fail_rate": 0.047033019001973146,
+      "features": {
+        "unique_letter_count": 3.0,
+        "duplicate_letter_excess": 2.0,
+        "max_letter_multiplicity": 3.0,
+        "has_triple_letter": 1.0,
+        "vowel_count": 4.0,
+        "vowel_ratio": 0.8,
+        "rare_letter_count": 0.0,
+        "mean_english_letter_freq": 0.10212000000000002,
+        "min_english_letter_freq": 0.0599,
+        "scrabble_score": 5.0,
+        "common_suffix_flag": 0.0,
+        "adjacent_repeat_count": 1.0
+      }
+    },
+    "eerie_expected_guesses_ci95": [
+      4.224718589794426,
+      4.896544684154802
+    ],
+    "eerie_fail_rate_ci95": [
+      0.02263747522116542,
+      0.07319412448245916
+    ]
+  },
+  "q3_difficulty_and_hard_mode": {
+    "merged_lexicon_size": 512,
+    "exact_solver_opener": "SLATE",
+    "exact_solver_standard_expected": 3.017578125,
+    "exact_solver_standard_fail_rate": 0.0,
+    "exact_solver_hard_expected": 3.08203125,
+    "exact_solver_hard_fail_rate": 0.0078125,
+    "tier_counts": {
+      "Easy": 60,
+      "Medium": 162,
+      "Hard": 101,
+      "Very Hard": 32
+    },
+    "hardest_real_words": [
+      {
+        "date": "2022-09-16",
+        "contest_number": 454,
+        "word": "PARER",
+        "expected_guesses": 5.99,
+        "fail_rate": 0.48,
+        "tier": "Very Hard"
+      },
+      {
+        "date": "2022-10-23",
+        "contest_number": 491,
+        "word": "MUMMY",
+        "expected_guesses": 5.475247524752476,
+        "fail_rate": 0.1782178217821782,
+        "tier": "Very Hard"
+      },
+      {
+        "date": "2022-08-02",
+        "contest_number": 409,
+        "word": "COYLY",
+        "expected_guesses": 5.404040404040404,
+        "fail_rate": 0.15151515151515152,
+        "tier": "Very Hard"
+      },
+      {
+        "date": "2022-04-19",
+        "contest_number": 304,
+        "word": "FOYER",
+        "expected_guesses": 5.303030303030304,
+        "fail_rate": 0.26262626262626265,
+        "tier": "Very Hard"
+      },
+      {
+        "date": "2022-12-26",
+        "contest_number": 555,
+        "word": "JUDGE",
+        "expected_guesses": 5.232323232323232,
+        "fail_rate": 0.1414141414141414,
+        "tier": "Very Hard"
+      }
+    ],
+    "easiest_real_words": [
+      {
+        "date": "2022-05-04",
+        "contest_number": 319,
+        "word": "TRAIN",
+        "expected_guesses": 3.1313131313131315,
+        "fail_rate": 0.0,
+        "tier": "Easy"
+      },
+      {
+        "date": "2022-04-22",
+        "contest_number": 307,
+        "word": "PLANT",
+        "expected_guesses": 3.336633663366336,
+        "fail_rate": 0.0,
+        "tier": "Easy"
+      },
+      {
+        "date": "2022-04-09",
+        "contest_number": 294,
+        "word": "STAIR",
+        "expected_guesses": 3.3861386138613856,
+        "fail_rate": 0.009900990099009901,
+        "tier": "Easy"
+      },
+      {
+        "date": "2022-12-20",
+        "contest_number": 549,
+        "word": "THIRD",
+        "expected_guesses": 3.4356435643564356,
+        "fail_rate": 0.0,
+        "tier": "Easy"
+      },
+      {
+        "date": "2022-12-19",
+        "contest_number": 548,
+        "word": "SLATE",
+        "expected_guesses": 3.4646464646464645,
+        "fail_rate": 0.010101010101010102,
+        "tier": "Easy"
+      }
+    ],
+    "spotlight_markov_delta_expected": 0.13822046503133661,
+    "spotlight_markov_delta_fail": 0.04816442242508146,
+    "markov_vs_mc_mean_tvd": 0.0204685791913847,
+    "top_hard_mode_traps": [
+      {
+        "word": "CATCH",
+        "expected_standard": 4.558453631168085,
+        "expected_hard": 5.119424560388973,
+        "delta_expected": 0.560970929220888,
+        "fail_standard": 0.08096560541728648,
+        "fail_hard": 0.24760100150986852,
+        "delta_fail": 0.16663539609258204
+      },
+      {
+        "word": "WATCH",
+        "expected_standard": 4.992935713885745,
+        "expected_hard": 5.1208207257346485,
+        "delta_expected": 0.12788501184890322,
+        "fail_standard": 0.08635982859829416,
+        "fail_hard": 0.24784015458152608,
+        "delta_fail": 0.16148032598323192
+      },
+      {
+        "word": "MATCH",
+        "expected_standard": 3.6507954414443775,
+        "expected_hard": 4.2560840899379775,
+        "delta_expected": 0.6052886484936,
+        "fail_standard": 0.025136489845554232,
+        "fail_hard": 0.17792302231259707,
+        "delta_fail": 0.15278653246704285
+      },
+      {
+        "word": "MUMMY",
+        "expected_standard": 4.035404897495231,
+        "expected_hard": 4.063341329620128,
+        "delta_expected": 0.02793643212489716,
+        "fail_standard": 0.0,
+        "fail_hard": 0.0007409691617249095,
+        "delta_fail": 0.0007409691617249095
+      },
+      {
+        "word": "PARER",
+        "expected_standard": 3.3838972950318387,
+        "expected_hard": 3.3854011230341143,
+        "delta_expected": 0.0015038280022756645,
+        "fail_standard": 0.0,
+        "fail_hard": 9.91966549640878e-07,
+        "delta_fail": 9.91966549640878e-07
+      }
+    ],
+    "detrended_hard_mode_share_drivers": [
+      {
+        "feature": "empirical_expected_guesses",
+        "spearman_r": 0.4402486988434805,
+        "p_value": 3.2496641641418742e-18
+      },
+      {
+        "feature": "empirical_fail_rate",
+        "spearman_r": 0.42233934964749514,
+        "p_value": 9.554266506883445e-17
+      },
+      {
+        "feature": "scrabble_score",
+        "spearman_r": 0.17368408564994453,
+        "p_value": 0.0010334378718973411
+      },
+      {
+        "feature": "rare_letter_count",
+        "spearman_r": 0.15440600338066193,
+        "p_value": 0.0035873017854251184
+      },
+      {
+        "feature": "duplicate_letter_excess",
+        "spearman_r": 0.1389151080399422,
+        "p_value": 0.008867286869992486
+      },
+      {
+        "feature": "vowel_ratio",
+        "spearman_r": 0.08834573815650187,
+        "p_value": 0.0969984514023411
+      }
+    ]
+  },
+  "q4_sensitivity_and_parity": {
+    "oat_sensitivity": [
+      {
+        "parameter": "solve_bonus",
+        "baseline_value": 0.6,
+        "tornado_span": 0.34985663127757594,
+        "normalized_elasticity": 0.0755676222964875,
+        "output_min": 3.434684052514573,
+        "output_max": 3.784540683792149
+      },
+      {
+        "parameter": "hard_mode_share",
+        "baseline_value": 0.1,
+        "tornado_span": 0.041927420106587565,
+        "normalized_elasticity": 0.00225995294872362,
+        "output_min": 3.702082924647086,
+        "output_max": 3.7440103447536734
+      },
+      {
+        "parameter": "beta",
+        "baseline_value": 4.0,
+        "tornado_span": 0.03049946154694405,
+        "normalized_elasticity": -0.0019469593238696503,
+        "output_min": 3.7104684086684037,
+        "output_max": 3.7409678702153477
+      }
+    ],
+    "sobol_first_order": {
+      "beta": 0.0,
+      "solve_bonus": 1.0,
+      "hard_mode_share": 0.0
+    },
+    "parity_summary": {
+      "fixtures_loaded": [
+        "duplicate_letters.json",
+        "hard_mode_rules.json"
+      ],
+      "total_cases": 21,
+      "passed_cases": 21,
+      "failed_cases": 0
+    }
+  }
+}

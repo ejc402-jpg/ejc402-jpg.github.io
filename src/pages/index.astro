@@ -4,12 +4,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import ProjectCard from '../components/ProjectCard.astro';
 
 const allProjects = await getCollection('projects', ({ data }) => data.status !== 'archived');
-const selectedProjects = allProjects
-  .sort((a, b) => {
-    if (a.data.featured !== b.data.featured) return a.data.featured ? -1 : 1;
-    return b.data.date.valueOf() - a.data.date.valueOf();
-  })
-  .slice(0, 3);
+const portfolioProjects = allProjects.sort((a, b) => {
+  const statusRank = (s: string) => (s === 'shipped' ? 0 : 1);
+  if (statusRank(a.data.status) !== statusRank(b.data.status)) {
+    return statusRank(a.data.status) - statusRank(b.data.status);
+  }
+  if (a.data.featured !== b.data.featured) return a.data.featured ? -1 : 1;
+  return b.data.date.valueOf() - a.data.date.valueOf();
+});
 
 const activeResearch = (await getCollection('research'))
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf() || a.data.title.localeCompare(b.data.title))
@@ -62,17 +64,17 @@ const recentPosts = (await getCollection('writing', ({ data }) => !data.draft))
 
   <section class="py-10 border-b border-neutral-200">
     <div class="flex items-baseline justify-between mb-2">
-      <h2 class="text-xl font-normal text-neutral-900">Selected Projects</h2>
+      <h2 class="text-xl font-normal text-neutral-900">Projects</h2>
       <a
         href="/projects"
         class="font-mono text-xs text-neutral-500 hover:text-neutral-900"
       >
-        All projects &rarr;
+        Filter by category &rarr;
       </a>
     </div>
-    {selectedProjects.length > 0 ? (
+    {portfolioProjects.length > 0 ? (
       <div>
-        {selectedProjects.map((project) => <ProjectCard project={project} />)}
+        {portfolioProjects.map((project) => <ProjectCard project={project} />)}
       </div>
     ) : (
       <p class="text-sm text-neutral-500 mt-3">

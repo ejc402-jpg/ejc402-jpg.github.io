@@ -1,0 +1,67 @@
+---
+title: "xmas-tree-reel: Procedural 3D Terminal Christmas Tree Visualizer"
+summary: "A zero-dependency, single-file HTML5 Canvas 3D ASCII / UCLA Math / UCLA CS conifer renderer with procedural tiered branch geometry, orbiting coursework equations with collision culling, 5 CRT palettes, and inertial pointer controls."
+date: 2026-12-23
+category: "swe"
+stack: ["HTML5 Canvas", "JavaScript", "3D Projection", "Procedural Graphics", "CRT Shader CSS"]
+repoUrl: "https://github.com/ejc402-jpg/xmas-tree-reel"
+liveUrl: "https://ejc402-jpg.github.io/xmas-tree-reel/"
+featured: false
+status: "shipped"
+---
+
+import Callout from '../../components/Callout.astro';
+import XmasTreeEmbed from '../../components/XmasTreeEmbed.astro';
+
+<div class="not-prose my-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Runtime Footprint</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">1 File</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">61 KB &middot; 0 external deps</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Visual Modes</div>
+    <div class="mt-1 font-mono text-xl font-medium text-blue-700 tabular-nums">3 Modes</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">ASCII &middot; UCLA Math &middot; UCLA CS</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Coursework Orbiters</div>
+    <div class="mt-1 font-mono text-xl font-medium text-teal-700 tabular-nums">80 Snippets</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">40 Math + 40 CS UCLA courses</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Palette Matrix</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">5 &times; 4</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">5 CRT themes &times; 4 light modes</div>
+  </div>
+</div>
+
+## 1. Interactive Live Visualizer
+
+Interact directly with the self-hosted visualizer below: drag to rotate in 3D with rotational inertia, switch between **ASCII**, **UCLA Math**, and **UCLA CS** modes, test the 5 CRT color themes and 4 lighting animations, or hit **Replay Build** to watch the choreographed `BUILD` &rarr; `IGNITE` &rarr; `CHASE` sequence.
+
+<XmasTreeEmbed />
+
+---
+
+## 2. Procedural 3D Conifer &amp; Depth-Sorted Glyph Rendering
+
+Rather than loading pre-baked meshes or pulling in Three.js, `xmas-tree-reel` constructs every conifer procedurally in pure JavaScript and projects point clouds directly onto a high-DPR (`<= 2x`) HTML5 2D canvas:
+
+- **Tiered Drooping Branch Geometry:** Each seed (`R` / New Tree) synthesizes multi-tier conical foliage layers with gravity-drooping radial branch curves, a shaded cylindrical trunk, randomized ornament coordinates, a single- or double-helix spiral garland, a 3D star topper, and parallax snowfall particles.
+- **Density-Graded Terminal Shading:** Each projected 3D point is depth-sorted along the camera's $z$-axis and shaded by combining surface-normal Lambertian lighting with distance attenuation, mapping luminance onto mode-specific glyph ramps:
+  - **ASCII Mode:** Classic terminal density ramp (`.` through `@`).
+  - **UCLA Math Mode:** Density-graded mathematical operators (`· ∘ ± ≈ ∂ ∇ λ ∑ ∫`) paired with 40 orbiting equations spanning UCLA Math coursework (`32A/B`, `33A/B`, `61`, `115A`, `131A`, `151A/B`, `155`, `156`, `164`, `167`, `168`, `170A/B`, `171`, `174E`, `180`).
+  - **UCLA CS Mode:** Binary/operator shading paired with 40 orbiting code and systems snippets spanning UCLA Computer Science (`CS 31`, `32`, `33`, `35L`, `111`, `118`, `131`, `143`, `M146`, `161`, `174A`, `180`, `181`).
+- **Front-to-Back Label Collision Culling:** Orbiting equation and code labels perform 2D bounding-box overlap rejection in front-to-back depth order so foreground formulas never turn into unreadable overlapping text piles during rotation.
+
+---
+
+## 3. Embed Architecture, Performance &amp; Accessibility
+
+<Callout type="note" title="URL-Driven Embed Contract">
+The single-file bundle inspects <code>window.location.search</code> and iframe context automatically (<code>?embed=1&amp;mode=math&amp;theme=pine&amp;light=spiral&amp;settled=1</code>), collapsing the full HUD into a compact overlay and dynamically adapting framing via <code>ResizeObserver</code> and pointer capture.
+</Callout>
+
+- **Lifecycle Hygiene:** Automatically pauses `requestAnimationFrame` on `visibilitychange` (tab hidden) and respects `prefers-reduced-motion` by jumping straight to the settled lit frame.
+- **Zero-Build Static Portability:** Ships as one self-contained `index.html` with inline CSS and JS—making it trivial to deploy simultaneously to GitHub Pages and embed directly inside this portfolio with zero CORS or bundler overhead.

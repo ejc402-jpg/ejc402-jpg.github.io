@@ -1,0 +1,240 @@
+---
+interface Props {
+  liveUrl?: string;
+}
+
+const { liveUrl = 'https://ucladb.github.io/' } = Astro.props;
+---
+
+<section
+  id="ucladb-preview-root"
+  class="not-prose my-8 lg:-mx-12 xl:-mx-20 rounded-sm border border-neutral-200 bg-white text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.03)] overflow-hidden"
+>
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 sm:px-5">
+    <div>
+      <h3 class="font-serif-academic text-lg font-normal text-neutral-900 leading-snug">
+        Interactive Lighthouse Audit &amp; Live Site Explorer
+      </h3>
+      <p class="font-mono text-[11px] text-neutral-500 mt-0.5">
+        Compare Legacy HTML vs. Refactored Astro 5 benchmarks across Mobile &amp; Desktop or inspect the live production site.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2 font-mono text-xs">
+      <div class="inline-flex rounded-sm border border-neutral-200 bg-white p-0.5">
+        <button type="button" data-udb-tab="audit" class="px-2.5 py-1 rounded-sm bg-neutral-900 text-white cursor-pointer">
+          Lighthouse Diff
+        </button>
+        <button type="button" data-udb-tab="live" class="px-2.5 py-1 rounded-sm text-neutral-600 hover:text-neutral-900 cursor-pointer">
+          Live Site Preview
+        </button>
+      </div>
+      <a
+        href={liveUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="px-2.5 py-1 rounded-sm border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-900 transition-colors"
+      >
+        Open Site &#8599;
+      </a>
+    </div>
+  </div>
+
+  <!-- TAB 1: Interactive Lighthouse & Architecture Diff -->
+  <div id="udb-panel-audit" class="p-4 sm:p-5 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="inline-flex rounded-sm border border-neutral-200 bg-neutral-50 p-0.5 font-mono text-xs">
+        <button type="button" data-udb-device="mobile" class="px-3 py-1 rounded-sm bg-neutral-900 text-white cursor-pointer">
+          Mobile (390&times;844)
+        </button>
+        <button type="button" data-udb-device="desktop" class="px-3 py-1 rounded-sm text-neutral-600 hover:text-neutral-900 cursor-pointer">
+          Desktop (1280&times;800)
+        </button>
+      </div>
+      <span class="font-mono text-[11px] text-neutral-500">
+        25 static pages &middot; 367 cached WebP assets &middot; 0 axe-core WCAG 2.1 AA violations
+      </span>
+    </div>
+
+    <div id="udb-bars" class="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono text-xs"></div>
+
+    <!-- Interactive YAML Schema Inspector -->
+    <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+          Zero-Code Officer Handoff — Schema-Validated YAML Modules
+        </span>
+        <div class="flex flex-wrap gap-1 font-mono text-[10px]">
+          <button type="button" data-udb-yaml="recruitment" class="px-2 py-0.5 rounded-sm bg-neutral-900 text-white cursor-pointer">recruitment.yaml</button>
+          <button type="button" data-udb-yaml="cabinet" class="px-2 py-0.5 rounded-sm border border-neutral-200 bg-white text-neutral-700 cursor-pointer">cabinet.yaml</button>
+          <button type="button" data-udb-yaml="gallery" class="px-2 py-0.5 rounded-sm border border-neutral-200 bg-white text-neutral-700 cursor-pointer">gallery.yaml</button>
+        </div>
+      </div>
+      <pre id="udb-yaml-preview" class="overflow-x-auto rounded-sm border border-neutral-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-neutral-800"></pre>
+    </div>
+  </div>
+
+  <!-- TAB 2: Live Embedded Preview -->
+  <div id="udb-panel-live" class="hidden">
+    <div class="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-4 py-2 font-mono text-[11px] text-neutral-600">
+      <span>Previewing <code>{liveUrl}</code></span>
+      <div class="inline-flex rounded-sm border border-neutral-200 bg-white p-0.5">
+        <button type="button" data-udb-viewport="desktop" class="px-2 py-0.5 rounded-sm bg-neutral-900 text-white cursor-pointer">Desktop</button>
+        <button type="button" data-udb-viewport="mobile" class="px-2 py-0.5 rounded-sm text-neutral-600 cursor-pointer">Mobile</button>
+      </div>
+    </div>
+    <div class="p-4 bg-neutral-100 flex justify-center">
+      <iframe
+        id="udb-live-iframe"
+        src={liveUrl}
+        title="UCLA Dragon Boat Live Site"
+        loading="lazy"
+        class="w-full h-[500px] border border-neutral-300 rounded-sm bg-white transition-all"
+      ></iframe>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.getElementById('ucladb-preview-root');
+  if (root) {
+    const SCORES = {
+      mobile: [
+        { label: 'Performance', legacy: 80, refactored: 95 },
+        { label: 'Accessibility', legacy: 69, refactored: 100 },
+        { label: 'Best Practices', legacy: 73, refactored: 96 },
+        { label: 'SEO', legacy: 73, refactored: 92 },
+      ],
+      desktop: [
+        { label: 'Performance', legacy: 97, refactored: 100 },
+        { label: 'Accessibility', legacy: 69, refactored: 100 },
+        { label: 'Best Practices', legacy: 77, refactored: 100 },
+        { label: 'SEO', legacy: 73, refactored: 92 },
+      ],
+    };
+
+    const YAML_SAMPLES: Record<string, string> = {
+      recruitment: `# src/content/recruitment.yaml (validated by Zod at build time)
+season: "Fall 2026"
+status: "open"          # "open" | "closed" | "upcoming"
+interestFormUrl: "https://forms.gle/..."
+tryoutDates:
+  - label: "Info Session"
+    date: "Week 1 · Thursday 7:00 PM"
+    location: "Haines Hall 220"
+# Officers edit via Pages CMS at /admin/ — CI blocks broken schemas or links.`,
+      cabinet: `# src/content/cabinet.yaml
+term: "2026–2027"
+officers:
+  - name: "Cabinet Officer"
+    role: "President"
+    photo: "cabinet/president.jpg"   # Verified 1:1 against src/assets/cabinet/
+    major: "Computer Science"
+# Missing photos or spaces in filenames fail Vitest (tests/content.test.ts).`,
+      gallery: `# src/content/gallery.yaml
+albums:
+  - id: "long-beach-2026"
+    title: "Long Beach Dragon Boat Festival"
+    photos:
+      - src: "gallery/lb-start.jpg"   # Auto-compiled to responsive WebP via Sharp
+        alt: "UCLA Dragon Boat racing off the start line"
+# Enforces 1:1 asset sync & < 15 MB size ceiling before deployment.`,
+    };
+
+    let device: 'mobile' | 'desktop' = 'mobile';
+
+    function renderBars() {
+      const container = document.getElementById('udb-bars')!;
+      container.innerHTML = SCORES[device]
+        .map((m) => {
+          const delta = m.refactored - m.legacy;
+          return `
+            <div class="rounded-sm border border-neutral-200 p-3 space-y-2">
+              <div class="flex items-baseline justify-between">
+                <span class="font-medium text-neutral-900">${m.label}</span>
+                <span class="text-emerald-700 font-medium tabular-nums">+${delta} pts</span>
+              </div>
+              <div class="space-y-1.5 text-[11px]">
+                <div class="grid grid-cols-[64px_1fr_30px] items-center gap-2">
+                  <span class="text-neutral-500">Legacy</span>
+                  <div class="h-2.5 bg-neutral-100 rounded-sm overflow-hidden">
+                    <div class="h-full bg-neutral-400 rounded-sm" style="width:${m.legacy}%"></div>
+                  </div>
+                  <span class="text-right tabular-nums text-neutral-600">${m.legacy}</span>
+                </div>
+                <div class="grid grid-cols-[64px_1fr_30px] items-center gap-2">
+                  <span class="text-neutral-900">Astro v2</span>
+                  <div class="h-2.5 bg-neutral-100 rounded-sm overflow-hidden">
+                    <div class="h-full bg-emerald-600 rounded-sm" style="width:${m.refactored}%"></div>
+                  </div>
+                  <span class="text-right tabular-nums font-medium text-neutral-900">${m.refactored}</span>
+                </div>
+              </div>
+            </div>`;
+        })
+        .join('');
+    }
+
+    function renderYaml(key: string) {
+      document.getElementById('udb-yaml-preview')!.textContent =
+        YAML_SAMPLES[key] ?? YAML_SAMPLES.recruitment;
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-udb-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.udbTab!;
+        document.getElementById('udb-panel-audit')!.classList.toggle('hidden', tab !== 'audit');
+        document.getElementById('udb-panel-live')!.classList.toggle('hidden', tab !== 'live');
+        root.querySelectorAll<HTMLButtonElement>('[data-udb-tab]').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-neutral-900', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('text-neutral-600', !on);
+        });
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-udb-device]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        device = btn.dataset.udbDevice as 'mobile' | 'desktop';
+        root.querySelectorAll<HTMLButtonElement>('[data-udb-device]').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-neutral-900', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('text-neutral-600', !on);
+        });
+        renderBars();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-udb-yaml]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.udbYaml!;
+        root.querySelectorAll<HTMLButtonElement>('[data-udb-yaml]').forEach((b) => {
+          const on = b === btn;
+          b.className = on
+            ? 'px-2 py-0.5 rounded-sm bg-neutral-900 text-white cursor-pointer'
+            : 'px-2 py-0.5 rounded-sm border border-neutral-200 bg-white text-neutral-700 cursor-pointer';
+        });
+        renderYaml(k);
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-udb-viewport]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const vp = btn.dataset.udbViewport!;
+        const frame = document.getElementById('udb-live-iframe') as HTMLIFrameElement;
+        frame.style.maxWidth = vp === 'mobile' ? '390px' : '100%';
+        root.querySelectorAll<HTMLButtonElement>('[data-udb-viewport]').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-neutral-900', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('text-neutral-600', !on);
+        });
+      });
+    });
+
+    renderBars();
+    renderYaml('recruitment');
+  }
+</script>

@@ -1,0 +1,159 @@
+---
+interface Props {
+  embedBasePath?: string;
+  standaloneUrl?: string;
+}
+
+const {
+  embedBasePath = '/embeds/xmas-tree-reel/index.html',
+  standaloneUrl = 'https://ejc402-jpg.github.io/xmas-tree-reel/',
+} = Astro.props;
+---
+
+<section
+  id="xmas-tree-embed-root"
+  data-base-path={embedBasePath}
+  class="not-prose my-8 lg:-mx-12 xl:-mx-20 rounded-sm border border-neutral-200 bg-white text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.03)] overflow-hidden"
+>
+  <!-- Header -->
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 sm:px-5">
+    <div>
+      <h3 class="font-serif-academic text-lg font-normal text-neutral-900 leading-snug">
+        Interactive 3D Terminal Christmas Tree Canvas
+      </h3>
+      <p class="font-mono text-[11px] text-neutral-500 mt-0.5">
+        Drag to spin with inertia &middot; Click canvas for shortcuts: <kbd class="px-1 py-0.5 bg-neutral-200/70 rounded-sm text-neutral-800">R</kbd> new tree, <kbd class="px-1 py-0.5 bg-neutral-200/70 rounded-sm text-neutral-800">M</kbd> mode, <kbd class="px-1 py-0.5 bg-neutral-200/70 rounded-sm text-neutral-800">T</kbd> theme, <kbd class="px-1 py-0.5 bg-neutral-200/70 rounded-sm text-neutral-800">L</kbd> lights, <kbd class="px-1 py-0.5 bg-neutral-200/70 rounded-sm text-neutral-800">Space</kbd> pause
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2 font-mono text-xs">
+      <button
+        type="button"
+        id="xmas-replay-btn"
+        class="px-2.5 py-1 rounded-sm border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-900 transition-colors cursor-pointer"
+      >
+        Replay Build
+      </button>
+      <a
+        href={standaloneUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="px-2.5 py-1 rounded-sm bg-neutral-900 text-white hover:bg-neutral-800 transition-colors"
+      >
+        Standalone &#8599;
+      </a>
+    </div>
+  </div>
+
+  <!-- Interactive Preset Controls -->
+  <div class="flex flex-wrap items-center gap-x-5 gap-y-2.5 border-b border-neutral-200 bg-white px-4 py-2.5 sm:px-5 font-mono text-[11px]">
+    <!-- Mode -->
+    <div class="flex items-center gap-1.5">
+      <span class="text-neutral-500 uppercase text-[10px]">Mode</span>
+      <div class="inline-flex rounded-sm border border-neutral-200 p-0.5 bg-neutral-50">
+        <button type="button" data-xmas-mode="ascii" class="px-2 py-0.5 rounded-sm text-neutral-600 hover:text-neutral-900 cursor-pointer">ASCII</button>
+        <button type="button" data-xmas-mode="math" class="px-2 py-0.5 rounded-sm bg-neutral-900 text-white cursor-pointer">UCLA Math</button>
+        <button type="button" data-xmas-mode="cs" class="px-2 py-0.5 rounded-sm text-neutral-600 hover:text-neutral-900 cursor-pointer">UCLA CS</button>
+      </div>
+    </div>
+
+    <!-- Theme -->
+    <div class="flex items-center gap-1.5">
+      <span class="text-neutral-500 uppercase text-[10px]">Theme</span>
+      <select
+        id="xmas-theme-select"
+        aria-label="Color theme"
+        class="px-2 py-1 rounded-sm border border-neutral-200 bg-neutral-50 text-neutral-800 focus:outline-none focus:border-neutral-900 cursor-pointer"
+      >
+        <option value="pine" selected>Classic Pine</option>
+        <option value="ice">Frosty Ice</option>
+        <option value="neon">Cyberpunk Neon</option>
+        <option value="crimson">Candy Crimson</option>
+        <option value="amber">Retro Amber CRT</option>
+      </select>
+    </div>
+
+    <!-- Lights -->
+    <div class="flex items-center gap-1.5">
+      <span class="text-neutral-500 uppercase text-[10px]">Lights</span>
+      <select
+        id="xmas-light-select"
+        aria-label="Lighting mode"
+        class="px-2 py-1 rounded-sm border border-neutral-200 bg-neutral-50 text-neutral-800 focus:outline-none focus:border-neutral-900 cursor-pointer"
+      >
+        <option value="spiral" selected>Spiral Chase</option>
+        <option value="warm">Static Warm Glow</option>
+        <option value="disco">Disco Rainbow</option>
+        <option value="off">Lights Off</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Live Embedded Iframe -->
+  <div class="relative w-full bg-[#06090b] aspect-[4/3] sm:aspect-[16/10]">
+    <iframe
+      id="xmas-tree-iframe"
+      src={`${embedBasePath}?embed=1&mode=math&theme=pine&light=spiral&settled=1`}
+      title="xmas-tree-reel — Interactive 3D Christmas Tree Visualizer"
+      loading="lazy"
+      class="w-full h-full border-0 block"
+    ></iframe>
+  </div>
+</section>
+
+<script>
+  const root = document.getElementById('xmas-tree-embed-root');
+  if (root) {
+    const basePath = root.dataset.basePath ?? '/embeds/xmas-tree-reel/index.html';
+    const iframe = document.getElementById('xmas-tree-iframe') as HTMLIFrameElement;
+    const themeSelect = document.getElementById('xmas-theme-select') as HTMLSelectElement;
+    const lightSelect = document.getElementById('xmas-light-select') as HTMLSelectElement;
+    const replayBtn = document.getElementById('xmas-replay-btn') as HTMLButtonElement;
+    const modeButtons = root.querySelectorAll<HTMLButtonElement>('[data-xmas-mode]');
+
+    let mode = 'math';
+    let theme = 'pine';
+    let light = 'spiral';
+
+    function updateIframe(settled: boolean) {
+      const params = new URLSearchParams({
+        embed: '1',
+        mode,
+        theme,
+        light,
+        settled: settled ? '1' : '0',
+      });
+      if (!settled) {
+        params.set('t', String(Date.now()));
+      }
+      iframe.src = `${basePath}?${params.toString()}`;
+    }
+
+    modeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.xmasMode ?? 'math';
+        modeButtons.forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-neutral-900', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('text-neutral-600', !on);
+        });
+        updateIframe(true);
+      });
+    });
+
+    themeSelect.addEventListener('change', () => {
+      theme = themeSelect.value;
+      updateIframe(true);
+    });
+
+    lightSelect.addEventListener('change', () => {
+      light = lightSelect.value;
+      updateIframe(true);
+    });
+
+    replayBtn.addEventListener('click', () => {
+      updateIframe(false);
+    });
+  }
+</script>

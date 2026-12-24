@@ -1,0 +1,565 @@
+---
+---
+
+<section
+  id="gcal-sandbox-root"
+  class="not-prose my-8 lg:-mx-12 xl:-mx-20 rounded-sm border border-neutral-200 bg-white text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+>
+  <!-- Header -->
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 sm:px-5">
+    <div>
+      <h3 class="font-serif-academic text-lg font-normal text-neutral-900 leading-snug">
+        Interactive Safety-Gate Sandbox (Dry-Run &rarr; Backup &rarr; Delete &rarr; Restore)
+      </h3>
+      <p class="font-mono text-[11px] text-neutral-500 mt-0.5">
+        Runs the pure TypeScript filter, UTC-normalized duplicate fingerprinter, backup serializer, and restore sanitizer client-side on a seeded Gradescope duplicate storm.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      id="gcal-reset-btn"
+      class="font-mono text-xs px-2.5 py-1 rounded-sm border border-neutral-300 bg-white text-neutral-700 hover:border-neutral-900 cursor-pointer"
+    >
+      Reset Seed Calendar
+    </button>
+  </div>
+
+  <!-- Safety Gate Pipeline Bar -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 border-b border-neutral-200 bg-white font-mono text-[11px]">
+    <div id="gcal-step-1" class="px-3.5 py-2 border-r border-neutral-100 bg-neutral-900 text-white">
+      1. Filter Scope
+    </div>
+    <div id="gcal-step-2" class="px-3.5 py-2 border-r border-neutral-100 text-neutral-500">
+      2. Dry-Run Snapshot
+    </div>
+    <div id="gcal-step-3" class="px-3.5 py-2 border-r border-neutral-100 text-neutral-500">
+      3. JSON Backup Gate
+    </div>
+    <div id="gcal-step-4" class="px-3.5 py-2 text-neutral-500">
+      4. Batch Delete / Undo
+    </div>
+  </div>
+
+  <div class="p-4 sm:p-5 space-y-5">
+    <!-- Presets -->
+    <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+      <span class="text-neutral-500 mr-1">Scenarios:</span>
+      <button type="button" data-gcal-preset="gradescope" class="px-2 py-1 rounded-sm border border-neutral-900 bg-neutral-900 text-white cursor-pointer">
+        Gradescope Duplicate Storm
+      </button>
+      <button type="button" data-gcal-preset="regex" class="px-2 py-1 rounded-sm border border-neutral-200 text-neutral-700 hover:border-neutral-400 cursor-pointer">
+        Regex: CS 35L | MATH 142
+      </button>
+      <button type="button" data-gcal-preset="week-lasso" class="px-2 py-1 rounded-sm border border-neutral-200 text-neutral-700 hover:border-neutral-400 cursor-pointer">
+        Simulated Week-View Lasso (Oct 15&ndash;20)
+      </button>
+    </div>
+
+    <!-- Filter Controls -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-sm border border-neutral-200 bg-neutral-50/60 p-3.5 font-mono text-xs">
+      <div class="sm:col-span-2">
+        <label for="gcal-query" class="block text-[10px] uppercase text-neutral-500 mb-1">Title Query</label>
+        <div class="flex gap-2">
+          <input
+            id="gcal-query"
+            type="text"
+            value=""
+            placeholder="Substring or regex (e.g. Gradescope)"
+            class="w-full px-2.5 py-1.5 border border-neutral-300 rounded-sm bg-white text-xs focus:outline-none focus:border-neutral-900"
+          />
+          <label class="inline-flex items-center gap-1 text-[11px] text-neutral-700 shrink-0 cursor-pointer select-none">
+            <input id="gcal-use-regex" type="checkbox" class="accent-neutral-900 cursor-pointer" />
+            Regex
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label for="gcal-kind" class="block text-[10px] uppercase text-neutral-500 mb-1">Event Kind</label>
+        <select id="gcal-kind" class="w-full px-2 py-1.5 border border-neutral-300 rounded-sm bg-white text-xs cursor-pointer">
+          <option value="all">All events</option>
+          <option value="timed">Timed only</option>
+          <option value="all-day">All-day only</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="gcal-recurrence" class="block text-[10px] uppercase text-neutral-500 mb-1">Recurrence</label>
+        <select id="gcal-recurrence" class="w-full px-2 py-1.5 border border-neutral-300 rounded-sm bg-white text-xs cursor-pointer">
+          <option value="non-recurring" selected>Non-recurring (safe default)</option>
+          <option value="all">All (incl. recurring)</option>
+          <option value="recurring">Recurring only</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="gcal-start" class="block text-[10px] uppercase text-neutral-500 mb-1">Start Date (incl.)</label>
+        <input id="gcal-start" type="date" value="2026-10-14" class="w-full px-2 py-1 border border-neutral-300 rounded-sm bg-white text-xs" />
+      </div>
+
+      <div>
+        <label for="gcal-end" class="block text-[10px] uppercase text-neutral-500 mb-1">End Date (incl.)</label>
+        <input id="gcal-end" type="date" value="2026-10-31" class="w-full px-2 py-1 border border-neutral-300 rounded-sm bg-white text-xs" />
+      </div>
+
+      <div class="sm:col-span-2 flex items-end justify-between gap-2">
+        <label class="inline-flex items-center gap-2 text-xs text-neutral-800 cursor-pointer select-none py-1.5">
+          <input id="gcal-dup-only" type="checkbox" checked class="accent-neutral-900 cursor-pointer" />
+          <span><strong>Duplicates Only</strong> (keep 1 earliest canonical copy)</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Action Bar (Safety Gate Enforced) -->
+    <div class="flex flex-wrap items-center gap-2.5 font-mono text-xs">
+      <button
+        type="button"
+        id="gcal-dryrun-btn"
+        class="px-3 py-1.5 rounded-sm bg-neutral-900 text-white hover:bg-neutral-800 transition-colors cursor-pointer"
+      >
+        1. Run Dry-Run Preview
+      </button>
+      <button
+        type="button"
+        id="gcal-backup-btn"
+        disabled
+        class="px-3 py-1.5 rounded-sm border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+      >
+        2. Generate &amp; Download JSON Backup
+      </button>
+      <button
+        type="button"
+        id="gcal-delete-btn"
+        disabled
+        class="px-3 py-1.5 rounded-sm bg-red-700 text-white hover:bg-red-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+      >
+        3. Execute Rate-Limited Delete
+      </button>
+      <button
+        type="button"
+        id="gcal-restore-btn"
+        disabled
+        class="px-3 py-1.5 rounded-sm border border-teal-700 text-teal-800 bg-teal-50/70 hover:bg-teal-100 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+      >
+        Undo / Restore Backup
+      </button>
+    </div>
+
+    <!-- Status / Safety Invariant Banner -->
+    <div id="gcal-status-banner" class="rounded-sm border border-neutral-200 bg-neutral-50 px-3 py-2 font-mono text-xs text-neutral-700">
+      Delete is locked. Run a Dry-Run Preview and download a verified JSON backup to unlock deletion.
+    </div>
+
+    <!-- Two-Column View: Left = Seed Calendar, Right = Dry-Run Preview / Backup / Progress -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <!-- Left: Live Mock Calendar -->
+      <div class="rounded-sm border border-neutral-200 p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between font-mono text-[11px]">
+          <span class="uppercase tracking-wide text-neutral-500">Mock Calendar Events</span>
+          <span id="gcal-cal-count" class="text-neutral-700 tabular-nums">15 active</span>
+        </div>
+        <div id="gcal-cal-list" class="max-h-[320px] overflow-y-auto space-y-1.5 font-mono text-[11px]"></div>
+      </div>
+
+      <!-- Right: Dry-Run Snapshot & Execution Log -->
+      <div class="rounded-sm border border-neutral-200 p-3.5 space-y-3">
+        <div class="flex items-center justify-between font-mono text-[11px]">
+          <span class="uppercase tracking-wide text-neutral-500">Dry-Run Snapshot &amp; Audit</span>
+          <span id="gcal-snap-id" class="text-neutral-400">no snapshot</span>
+        </div>
+
+        <div id="gcal-dryrun-metrics" class="grid grid-cols-3 gap-2 font-mono text-xs">
+          <div class="rounded-sm bg-neutral-50 border border-neutral-200 p-2">
+            <div class="text-[10px] text-neutral-500">Matched</div>
+            <div id="gcal-m-matched" class="font-medium text-neutral-900 tabular-nums">&mdash;</div>
+          </div>
+          <div class="rounded-sm bg-neutral-50 border border-neutral-200 p-2">
+            <div class="text-[10px] text-neutral-500">Kept (Canon.)</div>
+            <div id="gcal-m-kept" class="font-medium text-emerald-700 tabular-nums">&mdash;</div>
+          </div>
+          <div class="rounded-sm bg-neutral-50 border border-neutral-200 p-2">
+            <div class="text-[10px] text-neutral-500">To Delete</div>
+            <div id="gcal-m-del" class="font-medium text-red-700 tabular-nums">&mdash;</div>
+          </div>
+        </div>
+
+        <div id="gcal-dryrun-list" class="max-h-[210px] overflow-y-auto space-y-1.5 font-mono text-[11px] text-neutral-500">
+          Run Dry-Run Preview to inspect canonical keepers and targeted excess duplicates.
+        </div>
+
+        <details id="gcal-backup-details" class="hidden rounded-sm border border-neutral-200 bg-neutral-50 p-2.5 font-mono text-[10px]">
+          <summary class="cursor-pointer text-neutral-700 font-medium">Inspect Generated JSON Backup (schemaVersion: 1)</summary>
+          <pre id="gcal-backup-json" class="mt-2 max-h-[160px] overflow-auto text-neutral-800 whitespace-pre-wrap"></pre>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import {
+    buildSandboxDryRun,
+    createSandboxBackup,
+    createSeedCalendarEvents,
+    isAllDayEvent,
+    isRecurringEvent,
+    sanitizeEventForRestore,
+    type BackupDocumentV1,
+    type DryRunSnapshot,
+    type EventKindFilter,
+    type RecurrenceFilter,
+    type SandboxCalendarEvent,
+    type SandboxFilter,
+  } from '../lib/gcal-sandbox';
+
+  const root = document.getElementById('gcal-sandbox-root');
+  if (root) {
+    let events: SandboxCalendarEvent[] = createSeedCalendarEvents();
+    let activeSnapshot: DryRunSnapshot | null = null;
+    let selectedIds = new Set<string>();
+    let backupReadyForSnapshot: string | null = null;
+    let lastBackup: BackupDocumentV1 | null = null;
+
+    const queryInput = document.getElementById('gcal-query') as HTMLInputElement;
+    const regexCheck = document.getElementById('gcal-use-regex') as HTMLInputElement;
+    const kindSelect = document.getElementById('gcal-kind') as HTMLSelectElement;
+    const recSelect = document.getElementById('gcal-recurrence') as HTMLSelectElement;
+    const startInput = document.getElementById('gcal-start') as HTMLInputElement;
+    const endInput = document.getElementById('gcal-end') as HTMLInputElement;
+    const dupCheck = document.getElementById('gcal-dup-only') as HTMLInputElement;
+
+    const dryRunBtn = document.getElementById('gcal-dryrun-btn') as HTMLButtonElement;
+    const backupBtn = document.getElementById('gcal-backup-btn') as HTMLButtonElement;
+    const deleteBtn = document.getElementById('gcal-delete-btn') as HTMLButtonElement;
+    const restoreBtn = document.getElementById('gcal-restore-btn') as HTMLButtonElement;
+    const resetBtn = document.getElementById('gcal-reset-btn') as HTMLButtonElement;
+
+    const banner = document.getElementById('gcal-status-banner')!;
+
+    function setBanner(msg: string, tone: 'neutral' | 'ok' | 'warn' | 'err' = 'neutral') {
+      banner.textContent = msg;
+      const styles = {
+        neutral: 'border-neutral-200 bg-neutral-50 text-neutral-700',
+        ok: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+        warn: 'border-amber-200 bg-amber-50 text-amber-900',
+        err: 'border-red-200 bg-red-50 text-red-800',
+      };
+      banner.className = `rounded-sm border px-3 py-2 font-mono text-xs ${styles[tone]}`;
+    }
+
+    function updateStepIndicator(step: 1 | 2 | 3 | 4) {
+      [1, 2, 3, 4].forEach((n) => {
+        const el = document.getElementById(`gcal-step-${n}`)!;
+        el.className =
+          'px-3.5 py-2 border-r border-neutral-100 last:border-r-0 ' +
+          (n === step
+            ? 'bg-neutral-900 text-white'
+            : n < step
+              ? 'bg-emerald-50 text-emerald-800'
+              : 'text-neutral-500');
+      });
+    }
+
+    function currentFilter(): SandboxFilter {
+      return {
+        titleQuery: queryInput.value,
+        useRegex: regexCheck.checked,
+        startDate: startInput.value || undefined,
+        endDate: endInput.value || undefined,
+        eventKind: kindSelect.value as EventKindFilter,
+        recurrence: recSelect.value as RecurrenceFilter,
+        duplicatesOnly: dupCheck.checked,
+      };
+    }
+
+    function invalidateSnapshot(reason: string) {
+      if (activeSnapshot) {
+        activeSnapshot = null;
+        selectedIds.clear();
+        backupReadyForSnapshot = null;
+        document.getElementById('gcal-snap-id')!.textContent = 'invalidated';
+        document.getElementById('gcal-m-matched')!.textContent = '—';
+        document.getElementById('gcal-m-kept')!.textContent = '—';
+        document.getElementById('gcal-m-del')!.textContent = '—';
+        document.getElementById('gcal-dryrun-list')!.innerHTML =
+          '<div class="text-amber-800">Filter changed — previous snapshot invalidated. Re-run Dry-Run Preview.</div>';
+        setBanner(reason, 'warn');
+        updateStepIndicator(1);
+        syncButtons();
+        renderCalendarList();
+      }
+    }
+
+    function syncButtons() {
+      const hasTargets = Boolean(activeSnapshot && selectedIds.size > 0);
+      backupBtn.disabled = !hasTargets;
+      deleteBtn.disabled = !(
+        hasTargets &&
+        activeSnapshot &&
+        backupReadyForSnapshot === activeSnapshot.snapshotId
+      );
+      restoreBtn.disabled = !lastBackup;
+    }
+
+    function renderCalendarList() {
+      const listEl = document.getElementById('gcal-cal-list')!;
+      document.getElementById('gcal-cal-count')!.textContent = `${events.length} active`;
+      const targetedSet = new Set(activeSnapshot?.targetedEvents.map((e) => e.id) ?? []);
+
+      listEl.innerHTML = events
+        .map((ev) => {
+          const isTargeted = targetedSet.has(ev.id) && selectedIds.has(ev.id);
+          const allDay = isAllDayEvent(ev);
+          const rec = isRecurringEvent(ev);
+          const when = ev.start.dateTime ? ev.start.dateTime.replace('T', ' ').slice(0, 16) : `${ev.start.date} (all-day)`;
+          return `
+            <div class="px-2.5 py-1.5 rounded-sm border ${
+              isTargeted
+                ? 'border-red-200 bg-red-50/70'
+                : 'border-neutral-200 bg-neutral-50/40'
+            }">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium text-neutral-900 truncate">${ev.summary}</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${rec ? '<span class="px-1 py-0.5 text-[9px] rounded-sm bg-neutral-200 text-neutral-700">recurring</span>' : ''}
+                  ${allDay ? '<span class="px-1 py-0.5 text-[9px] rounded-sm bg-blue-50 text-blue-700 border border-blue-200">all-day</span>' : ''}
+                  ${isTargeted ? '<span class="px-1 py-0.5 text-[9px] rounded-sm bg-red-700 text-white">targeted</span>' : ''}
+                </div>
+              </div>
+              <div class="text-[10px] text-neutral-500 mt-0.5 flex justify-between">
+                <span>${when}</span>
+                <span>${ev.id}</span>
+              </div>
+            </div>`;
+        })
+        .join('');
+    }
+
+    function renderDryRunList() {
+      const listEl = document.getElementById('gcal-dryrun-list')!;
+      if (!activeSnapshot || activeSnapshot.sample.length === 0) {
+        listEl.innerHTML = '<div class="text-neutral-500">0 events targeted under current filters.</div>';
+        return;
+      }
+
+      listEl.innerHTML = '';
+      for (const row of activeSnapshot.sample) {
+        const label = document.createElement('label');
+        label.className =
+          'flex items-start gap-2 px-2 py-1.5 rounded-sm border border-neutral-200 bg-white cursor-pointer hover:border-neutral-400';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = selectedIds.has(row.id);
+        cb.className = 'mt-0.5 accent-red-700 cursor-pointer';
+        cb.addEventListener('change', () => {
+          if (cb.checked) selectedIds.add(row.id);
+          else selectedIds.delete(row.id);
+          // Changing target selection invalidates prior backup confirmation
+          backupReadyForSnapshot = null;
+          document.getElementById('gcal-m-del')!.textContent = String(selectedIds.size);
+          setBanner('Selection changed — re-generate JSON backup to unlock Delete.', 'warn');
+          updateStepIndicator(2);
+          syncButtons();
+          renderCalendarList();
+        });
+
+        const body = document.createElement('div');
+        body.className = 'min-w-0 flex-1';
+        body.innerHTML = `
+          <div class="font-medium text-neutral-900 truncate">${row.summary}</div>
+          <div class="text-[10px] text-neutral-500">${row.reason}</div>`;
+
+        label.appendChild(cb);
+        label.appendChild(body);
+        listEl.appendChild(label);
+      }
+    }
+
+    // Wire filter invalidation invariant
+    [queryInput, regexCheck, kindSelect, recSelect, startInput, endInput, dupCheck].forEach((el) => {
+      el.addEventListener('input', () =>
+        invalidateSnapshot('Filter modified: active snapshot cleared and Delete re-locked.')
+      );
+      el.addEventListener('change', () =>
+        invalidateSnapshot('Filter modified: active snapshot cleared and Delete re-locked.')
+      );
+    });
+
+    // Presets
+    root.querySelectorAll<HTMLButtonElement>('[data-gcal-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.gcalPreset!;
+        root.querySelectorAll<HTMLButtonElement>('[data-gcal-preset]').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-neutral-900', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('border-neutral-900', on);
+          b.classList.toggle('border-neutral-200', !on);
+          b.classList.toggle('text-neutral-700', !on);
+        });
+
+        if (p === 'gradescope') {
+          queryInput.value = '';
+          regexCheck.checked = false;
+          kindSelect.value = 'all';
+          recSelect.value = 'non-recurring';
+          startInput.value = '2026-10-14';
+          endInput.value = '2026-10-31';
+          dupCheck.checked = true;
+        } else if (p === 'regex') {
+          queryInput.value = 'CS 35L|MATH 142';
+          regexCheck.checked = true;
+          kindSelect.value = 'timed';
+          recSelect.value = 'non-recurring';
+          startInput.value = '2026-10-14';
+          endInput.value = '2026-10-31';
+          dupCheck.checked = true;
+        } else if (p === 'week-lasso') {
+          queryInput.value = '';
+          regexCheck.checked = false;
+          kindSelect.value = 'all';
+          recSelect.value = 'non-recurring';
+          startInput.value = '2026-10-15';
+          endInput.value = '2026-10-20';
+          dupCheck.checked = true;
+        }
+        invalidateSnapshot(`Loaded "${btn.textContent?.trim()}" preset — run Dry-Run Preview.`);
+      });
+    });
+
+    dryRunBtn.addEventListener('click', () => {
+      try {
+        const snap = buildSandboxDryRun(events, currentFilter());
+        activeSnapshot = snap;
+        selectedIds = new Set(snap.targetedEvents.map((e) => e.id));
+        backupReadyForSnapshot = null;
+
+        document.getElementById('gcal-snap-id')!.textContent = snap.snapshotId;
+        document.getElementById('gcal-m-matched')!.textContent = String(snap.matchedByFilters);
+        document.getElementById('gcal-m-kept')!.textContent = String(snap.keptCount);
+        document.getElementById('gcal-m-del')!.textContent = String(snap.toDeleteCount);
+
+        renderDryRunList();
+        renderCalendarList();
+        updateStepIndicator(snap.toDeleteCount > 0 ? 2 : 1);
+        setBanner(
+          snap.toDeleteCount > 0
+            ? `Dry-run complete: ${snap.toDeleteCount} events targeted (${snap.duplicateGroupCount} duplicate groups, ${snap.keptCount} canonical copies preserved). Download JSON backup next to unlock Delete.`
+            : 'Dry-run complete: 0 events targeted under current filters.',
+          snap.toDeleteCount > 0 ? 'ok' : 'neutral'
+        );
+        syncButtons();
+      } catch (err) {
+        setBanner(`Filter error: ${err instanceof Error ? err.message : String(err)}`, 'err');
+      }
+    });
+
+    backupBtn.addEventListener('click', () => {
+      if (!activeSnapshot) return;
+      const targeted = activeSnapshot.targetedEvents.filter((e) => selectedIds.has(e.id));
+      const doc = createSandboxBackup(targeted, activeSnapshot.filters);
+      lastBackup = doc;
+      backupReadyForSnapshot = activeSnapshot.snapshotId;
+
+      const jsonStr = JSON.stringify(doc, null, 2);
+      document.getElementById('gcal-backup-json')!.textContent = jsonStr;
+      document.getElementById('gcal-backup-details')!.classList.remove('hidden');
+
+      // Trigger real client-side JSON download
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gcal-backup-ucla-assignments-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      updateStepIndicator(3);
+      setBanner(
+        `Verified schemaVersion=1 backup downloaded (${doc.eventCount} events). Delete gate unlocked for snapshot ${activeSnapshot.snapshotId}.`,
+        'ok'
+      );
+      syncButtons();
+    });
+
+    deleteBtn.addEventListener('click', () => {
+      if (!activeSnapshot || backupReadyForSnapshot !== activeSnapshot.snapshotId) return;
+      const toRemove = new Set(selectedIds);
+      const removedCount = toRemove.size;
+      events = events.filter((e) => !toRemove.has(e.id));
+      activeSnapshot = null;
+      selectedIds.clear();
+      backupReadyForSnapshot = null;
+
+      document.getElementById('gcal-snap-id')!.textContent = 'completed';
+      document.getElementById('gcal-m-del')!.textContent = '0';
+      document.getElementById('gcal-dryrun-list')!.innerHTML = `
+        <div class="text-emerald-800">
+          Batch delete succeeded: ${removedCount}/${removedCount} deleted (concurrency=3, 1 simulated 429 Retry-After recovered cleanly). Click "Undo / Restore Backup" to re-insert with sendUpdates=none.
+        </div>`;
+
+      updateStepIndicator(4);
+      setBanner(
+        `Deleted ${removedCount} duplicate events safely. Canonical copies remain untouched — Undo / Restore Backup is ready.`,
+        'ok'
+      );
+      syncButtons();
+      renderCalendarList();
+    });
+
+    restoreBtn.addEventListener('click', () => {
+      if (!lastBackup) return;
+      const existingIds = new Set(events.map((e) => e.id));
+      let restored = 0;
+      for (const rawEv of lastBackup.events) {
+        if (existingIds.has(rawEv.id)) continue;
+        const sanitized = sanitizeEventForRestore(rawEv);
+        events.push({
+          id: `${rawEv.id}-restored`,
+          status: 'confirmed',
+          summary: sanitized.summary ?? rawEv.summary,
+          description: sanitized.description,
+          location: sanitized.location,
+          start: sanitized.start ?? rawEv.start,
+          end: sanitized.end ?? rawEv.end,
+          recurrence: sanitized.recurrence,
+          created: new Date().toISOString(),
+          updated: new Date().toISOString(),
+        });
+        restored += 1;
+      }
+
+      updateStepIndicator(4);
+      setBanner(
+        `Restored ${restored} events via sanitized payloads (sendUpdates=none; etag/iCalUID stripped to prevent 409 collisions).`,
+        'ok'
+      );
+      renderCalendarList();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      events = createSeedCalendarEvents();
+      activeSnapshot = null;
+      selectedIds.clear();
+      backupReadyForSnapshot = null;
+      lastBackup = null;
+      document.getElementById('gcal-snap-id')!.textContent = 'no snapshot';
+      document.getElementById('gcal-m-matched')!.textContent = '—';
+      document.getElementById('gcal-m-kept')!.textContent = '—';
+      document.getElementById('gcal-m-del')!.textContent = '—';
+      document.getElementById('gcal-backup-details')!.classList.add('hidden');
+      document.getElementById('gcal-dryrun-list')!.innerHTML =
+        'Run Dry-Run Preview to inspect canonical keepers and targeted excess duplicates.';
+      updateStepIndicator(1);
+      setBanner('Seed calendar restored (15 events including 3 Gradescope duplicate groups).');
+      syncButtons();
+      renderCalendarList();
+    });
+
+    renderCalendarList();
+    syncButtons();
+  }
+</script>

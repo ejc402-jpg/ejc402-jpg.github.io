@@ -1,0 +1,284 @@
+{
+  "contractVersion": "1.0.0",
+  "evaluateGuess": [
+    {
+      "name": "all_correct",
+      "description": "Every letter matches in exact position",
+      "guess": "CRANE",
+      "target": "CRANE",
+      "pattern": [2, 2, 2, 2, 2],
+      "labels": ["correct", "correct", "correct", "correct", "correct"],
+      "patternString": "GGGGG",
+      "patternId": 242,
+      "isWin": true
+    },
+    {
+      "name": "all_absent",
+      "description": "Disjoint letter sets with zero matches",
+      "guess": "CRANE",
+      "target": "BLIMP",
+      "pattern": [0, 0, 0, 0, 0],
+      "labels": ["absent", "absent", "absent", "absent", "absent"],
+      "patternString": "BBBBB",
+      "patternId": 0,
+      "isWin": false
+    },
+    {
+      "name": "duplicate_llama_vs_world",
+      "description": "Double L in guess against single L in WORLD: first L is present, second L is absent",
+      "guess": "LLAMA",
+      "target": "WORLD",
+      "pattern": [1, 0, 0, 0, 0],
+      "labels": ["present", "absent", "absent", "absent", "absent"],
+      "patternString": "YBBBB",
+      "patternId": 81,
+      "isWin": false
+    },
+    {
+      "name": "duplicate_guess_single_target_yellow_then_absent",
+      "description": "Double L in ALLEY against single L in APPLE with exact A and misplaced E",
+      "guess": "ALLEY",
+      "target": "APPLE",
+      "pattern": [2, 1, 0, 1, 0],
+      "labels": ["correct", "present", "absent", "present", "absent"],
+      "patternString": "GYBYB",
+      "patternId": 192,
+      "isWin": false
+    },
+    {
+      "name": "duplicate_absent_and_two_yellows",
+      "description": "Double P absent in APPLE vs ALLEY while L and E are misplaced",
+      "guess": "APPLE",
+      "target": "ALLEY",
+      "pattern": [2, 0, 0, 1, 1],
+      "labels": ["correct", "absent", "absent", "present", "present"],
+      "patternString": "GBBYY",
+      "patternId": 166,
+      "isWin": false
+    },
+    {
+      "name": "duplicate_both_yellow",
+      "description": "Both Es in SPEED match the two misplaced Es in ERASE",
+      "guess": "SPEED",
+      "target": "ERASE",
+      "pattern": [1, 0, 1, 1, 0],
+      "labels": ["present", "absent", "present", "present", "absent"],
+      "patternString": "YBYYB",
+      "patternId": 93,
+      "isWin": false
+    },
+    {
+      "name": "duplicate_first_yellow_second_absent",
+      "description": "Only one E in ABIDE: first E in SPEED is present, second E is absent",
+      "guess": "SPEED",
+      "target": "ABIDE",
+      "pattern": [0, 0, 1, 0, 1],
+      "labels": ["absent", "absent", "present", "absent", "present"],
+      "patternString": "BBYBY",
+      "patternId": 10,
+      "isWin": false
+    },
+    {
+      "name": "triple_in_guess_double_in_target",
+      "description": "Three Ms in MUMMY against two Ms in MADAM: M(0) correct, M(2) present, M(3) absent",
+      "guess": "MUMMY",
+      "target": "MADAM",
+      "pattern": [2, 0, 1, 0, 0],
+      "labels": ["correct", "absent", "present", "absent", "absent"],
+      "patternString": "GBYBB",
+      "patternId": 171,
+      "isWin": false
+    },
+    {
+      "name": "exact_match_consumes_quota",
+      "description": "Two-pass trap: trailing E(4) exact match consumes the only E in THOSE so E(0) and E(1) are absent",
+      "guess": "EERIE",
+      "target": "THOSE",
+      "pattern": [0, 0, 0, 0, 2],
+      "labels": ["absent", "absent", "absent", "absent", "correct"],
+      "patternString": "BBBBG",
+      "patternId": 2,
+      "isWin": false
+    },
+    {
+      "name": "exact_match_consumes_one_of_two",
+      "description": "Pass 1 claims O(3) as correct against ROBOT, leaving one O quota for O(2) present",
+      "guess": "FLOOR",
+      "target": "ROBOT",
+      "pattern": [0, 0, 1, 2, 1],
+      "labels": ["absent", "absent", "present", "correct", "present"],
+      "patternString": "BBYGY",
+      "patternId": 16,
+      "isWin": false
+    },
+    {
+      "name": "triple_letter_two_greens_one_yellow",
+      "description": "Three Es in EERIE against three Es in GEESE: E(1) & E(4) correct, E(0) present",
+      "guess": "EERIE",
+      "target": "GEESE",
+      "pattern": [1, 2, 0, 0, 2],
+      "labels": ["present", "correct", "absent", "absent", "correct"],
+      "patternString": "YGBBG",
+      "patternId": 137,
+      "isWin": false
+    },
+    {
+      "name": "triple_letter_mixed_green_and_two_yellows",
+      "description": "Three Ss in SASSY against three Ss in ASSES: S(2) correct, S(0) & S(3) present",
+      "guess": "SASSY",
+      "target": "ASSES",
+      "pattern": [1, 1, 2, 1, 0],
+      "labels": ["present", "present", "correct", "present", "absent"],
+      "patternString": "YYGYB",
+      "patternId": 129,
+      "isWin": false
+    },
+    {
+      "name": "full_anagram",
+      "description": "Full 5-letter derangement (EARTH vs HEART): all letters present, zero exact matches",
+      "guess": "EARTH",
+      "target": "HEART",
+      "pattern": [1, 1, 1, 1, 1],
+      "labels": ["present", "present", "present", "present", "present"],
+      "patternString": "YYYYY",
+      "patternId": 121,
+      "isWin": false
+    }
+  ],
+  "deriveKeyboardState": [
+    {
+      "name": "precedence_upgrade_and_no_downgrade_on_duplicate_gray",
+      "history": [
+        {
+          "guess": "ALLEY",
+          "labels": ["correct", "present", "absent", "present", "absent"]
+        },
+        {
+          "guess": "APPLE",
+          "labels": ["correct", "absent", "absent", "correct", "present"]
+        }
+      ],
+      "expectedSubset": {
+        "A": "correct",
+        "L": "correct",
+        "E": "present",
+        "Y": "absent",
+        "P": "absent",
+        "Z": "unused"
+      }
+    }
+  ],
+  "validateHardMode": [
+    {
+      "name": "empty_history_always_valid",
+      "history": [],
+      "guess": "CRANE",
+      "expected": { "valid": true }
+    },
+    {
+      "name": "missing_green_lock",
+      "history": [
+        {
+          "guess": "CRANE",
+          "labels": ["correct", "absent", "absent", "absent", "present"]
+        }
+      ],
+      "guess": "STALE",
+      "expected": {
+        "valid": false,
+        "code": "MISSING_GREEN",
+        "index": 0,
+        "letter": "C"
+      }
+    },
+    {
+      "name": "missing_yellow_letter",
+      "history": [
+        {
+          "guess": "CRANE",
+          "labels": ["correct", "absent", "absent", "absent", "present"]
+        }
+      ],
+      "guess": "CLAMP",
+      "expected": {
+        "valid": false,
+        "code": "MISSING_REVEALED_LETTER",
+        "letter": "E",
+        "requiredCount": 1,
+        "actualCount": 0
+      }
+    },
+    {
+      "name": "duplicate_revealed_min_count_violation",
+      "history": [
+        {
+          "guess": "SPEED",
+          "labels": ["present", "absent", "present", "present", "absent"]
+        }
+      ],
+      "guess": "STALE",
+      "expected": {
+        "valid": false,
+        "code": "MISSING_REVEALED_LETTER",
+        "letter": "E",
+        "requiredCount": 2,
+        "actualCount": 1
+      }
+    },
+    {
+      "name": "duplicate_revealed_min_count_satisfied",
+      "history": [
+        {
+          "guess": "SPEED",
+          "labels": ["present", "absent", "present", "present", "absent"]
+        }
+      ],
+      "guess": "ERASE",
+      "expected": { "valid": true }
+    },
+    {
+      "name": "absent_letters_allowed_in_standard_hard_mode",
+      "history": [
+        {
+          "guess": "CRANE",
+          "labels": ["correct", "absent", "absent", "absent", "absent"]
+        }
+      ],
+      "guess": "CRANE",
+      "expected": { "valid": true }
+    }
+  ],
+  "filterCandidates": [
+    {
+      "name": "duplicate_gray_enforces_exact_upper_bound",
+      "candidates": ["APPLE", "ALLEY", "ALLOT", "AMBLE", "ANGLE"],
+      "history": [
+        {
+          "guess": "ALLEY",
+          "labels": ["correct", "present", "absent", "present", "absent"]
+        }
+      ],
+      "expected": ["APPLE", "AMBLE", "ANGLE"]
+    }
+  ],
+  "entropy": [
+    {
+      "name": "single_candidate_zero_bits",
+      "candidates": ["CRANE"],
+      "guess": "CRANE",
+      "expectedEntropyBits": 0.0
+    },
+    {
+      "name": "two_candidates_perfect_split_one_bit",
+      "candidates": ["CRANE", "SLATE"],
+      "guess": "CRANE",
+      "expectedEntropyBits": 1.0
+    },
+    {
+      "name": "four_candidates_uniform_four_way_split_two_bits",
+      "candidates": ["CATER", "HATER", "LATER", "WATER"],
+      "guess": "CHALK",
+      "expectedEntropyBits": 2.0
+    }
+  ]
+}

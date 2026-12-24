@@ -1,0 +1,102 @@
+---
+title: "Wordle Mathematical Modeling & Cross-Language Emulator Parity Engine"
+summary: "Unified UCLA MATH 142 / MCM 2023 Problem C statistical modeling pipeline paired with a zero-dependency ES-module Wordle emulator, duplicate-aware Hard Mode validator, exact Bellman DP / absorbing Markov solver, and bit-exact JS–Python parity contract."
+date: 2026-12-23
+category: "applied-math"
+stack: ["Python", "TypeScript", "JavaScript", "NumPy", "SciPy", "scikit-learn", "Markov DP"]
+featured: true
+status: "shipped"
+---
+
+import Callout from '../../components/Callout.astro';
+import WordleStudio from '../../components/WordleStudio.astro';
+
+<div class="not-prose my-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">MCM Dataset Audit</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">359 &rarr; 355</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">4 quarantined &middot; 3 flagged</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Q2 EERIE Forecast</div>
+    <div class="mt-1 font-mono text-xl font-medium text-blue-700 tabular-nums">E[T] = 4.621</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">95% CI [4.22, 4.90] &middot; X = 4.70%</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">Q1 Mar 1, 2023 Vol.</div>
+    <div class="mt-1 font-mono text-xl font-medium text-teal-700 tabular-nums">24,249</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">log-R&sup2; 0.988 &middot; &tau; = 55.9 d</div>
+  </div>
+  <div class="rounded-sm border border-neutral-200 bg-neutral-50/70 p-3.5">
+    <div class="font-mono text-[10px] uppercase tracking-wide text-neutral-500">JS &harr; Python Parity</div>
+    <div class="mt-1 font-mono text-xl font-medium text-neutral-900 tabular-nums">100%</div>
+    <div class="font-mono text-[11px] text-neutral-500 mt-0.5">21 fixtures + 2,500-pair fuzz</div>
+  </div>
+</div>
+
+## 1. Overview & Unified Architecture
+
+This project unifies two tightly coupled codebases built around **UCLA MATH 142 / MCM 2023 Problem C (Wordle Modeling)**:
+
+1. **`wordle-emulator`** — A zero-bundler, zero-dependency browser/Node rules engine implementing strict two-pass duplicate-letter frequency accounting, canonical big-endian base-3 pattern encoding ($0\text{–}242$), duplicate-aware Hard Mode validation, Shannon entropy hint ranking, and a language-agnostic `shared-rules/` contract.
+2. **`math142-wordle-mcm2023`** — A leakage-free Python (`uv`, NumPy, SciPy, scikit-learn, Pydantic) modeling and simulation toolkit solving all four MCM 2023 questions over the official 359-day NYT Wordle dataset (`2023_MCM_Problem_C_Data.xlsx`), verified bit-for-bit against the JS emulator.
+
+Try the full interactive studio below: play a live game with the **Shannon Entropy Advisor** and **Hard Mode**, inspect duplicate-letter traps and run the **JS&harr;Python parity suite**, or explore the calibrated **MCM 2023 Model Lens** artifacts directly in the browser.
+
+<WordleStudio />
+
+---
+
+## 2. Two-Pass Duplicate Rules & Cross-Language Parity Contract
+
+Most informal Wordle clones mis-score repeated letters (e.g., evaluating `EERIE` against `THOSE` as `YYBBG` instead of `BBBBG`). To ensure the browser UI and Python exact solvers never diverge, both repositories consume a shared JSON contract (`shared-rules/contract.json` &amp; `parity-vectors.json`):
+
+- **Pass 1 (Exact Positional Locks):** Mark `guess[i] === target[i]` as `2` (`G` / `correct`) and count unmatched letters remaining in `target`.
+- **Pass 2 (Quota-Consuming Yellows):** Scan non-exact indices left-to-right; mark `1` (`Y` / `present`) only while target quota remains positive, decrementing quota on each match.
+- **Canonical Base-3 Encoding:** Patterns map bijectively to integers $p \in \{0, \dots, 242\}$ via big-endian weights $[81, 27, 9, 3, 1]$, enabling vectorized `uint8` feedback matrices in Python (`SHA-256` content-addressed `.npz` caching) and $O(1)$ bucket counting in JS entropy sweeps.
+
+| Edge Case | Guess | Target | Pattern | `patternId` | Rule Exercised |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Exact match consumes quota | `EERIE` | `THOSE` | `BBBBG` | `2` | Trailing `E(4)` green exhausts the lone `E`, making `E(0)` and `E(1)` absent |
+| Triple vs. double letter | `MUMMY` | `MADAM` | `GBYBB` | `171` | `M(0)` green + `M(2)` yellow consume both `M`s; `M(3)` is absent |
+| Pass 1 + remaining yellow | `FLOOR` | `ROBOT` | `BBYGY` | `16` | Pass 1 claims `O(3)` green, leaving one `O` quota for `O(2)` yellow |
+| Full anagram derangement | `EARTH` | `HEART` | `YYYYY` | `121` | All 5 letters present, zero positional locks |
+
+Both implementations pass **21/21 JSON parity fixtures**, a **2,500-pair (`50 × 50`)** duplicate-rich matrix cross-check, and **54/54 `pytest` tests** (`ruff` and `mypy` clean).
+
+---
+
+## 3. Data Audit & Leakage-Free Chronological Modeling (Q1 &amp; Q2)
+
+### Zero-Guessing Excel Audit &amp; Quarantine Policy
+Auditing the raw `2023_MCM_Problem_C_Data.xlsx` workbook (`header_row=1`, blank spacer `Unnamed: 0`, double-spaced `"Number of  reported results"` column) uncovered 7 data-quality anomalies handled with an explicit **quarantine-and-flag** pipeline (`359 -> 355` clean rows):
+
+- **4 Quarantined (dropped from modeling):** `#314 tash` (4 letters), `#525 clen` (4 letters), `#540 naïve` (non-ASCII), `#545 rprobe` (6 letters).
+- **3 Flagged (retained with audit metadata):** `#281 NYMPH` (percentage sum = 126, renormalized), `#473 MARXH` (non-English bigram `'XH'`), and `#529 STUDY` (`hard_mode_share = 0.9362` from a missing trailing digit in `2569`).
+
+### Q1 — Reported Results Decay + AR(1) Forecast
+Fitting a post-peak exponential decay plus AR(1) log-residual process across `328` post-peak days (`2022-02-02` to `2022-12-31`, excluding `#529`) yields $\tau = 55.9\text{ days}$, in-sample $\log\text{-}R^2 = 0.988$, AR(1) $\hat{\rho} = 0.530$, and 60-day chronological holdout MAPE of `17.43%`. For **March 1, 2023**, the model forecasts **`24,249`** reported results (**95% PI `[20,467, 28,731]`**).
+
+### Q2 — Expanding Chronological CV &amp; Calibrated `EERIE` Distribution
+To eliminate chronological and feature-ordering leakage, all Q2 models enforce 4 expanding chronological splits ($\max(\text{train date}) < \min(\text{val date})$), fold-scoped `StandardScaler`, and `SHA-256` column-order guards across 12 orthographic and letter-frequency features.
+
+| Model (`n = 237` OOF) | OOF `E[T]` MAE | OOF TVD | OOF Wasserstein-1 | OOF KL | `EERIE` `E[T]` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `guarded_knn` | `0.255` | `0.116` | `0.281` | `0.0614` | `4.502` |
+| `guarded_ordinal_logit` | `0.230` | `0.110` | `0.262` | `0.0561` | `4.675` |
+| `guarded_blend` | `0.232` | `0.109` | `0.262` | `0.0551` | `4.614` |
+| **`guarded_blend` + Temp Scaling ($\tau^* = 0.902$)** | **`0.230`** | **`0.103`** | **`0.250`** | **`0.0530`** | **`4.621`** |
+
+Post-hoc temperature scaling drives `fail_rate ECE` down to **`0.0013`**, forecasting **`EERIE`** at **`E[T] = 4.621`** (95% CI `[4.225, 4.897]`) and **`fail_rate = 4.70%`** (95% CI `[2.26%, 7.32%]`).
+
+---
+
+## 4. Exact Solvers, Hard Mode Rhyme Traps &amp; Sensitivity (Q3 &amp; Q4)
+
+<Callout type="note" title="Why Hard Mode Fails on _ATCH Rhyme Families">
+In Standard Mode, once `_ATCH` is locked on turn 2, a solver can probe `B`, `C`, `H`, `L`, `M`, `P`, `W` in a single non-candidate elimination guess (e.g., `CLAMP` or `WIMPY`), partitioning all remaining candidates in one turn. Hard Mode forbids dropping the four green positional locks, forcing linear candidate-by-candidate elimination (`BATCH`, `CATCH`, `HATCH`, `LATCH`, `MATCH`, `PATCH`, `WATCH`) that exhausts the 6-guess budget.
+</Callout>
+
+- **Exact Cached Shannon-Entropy Solver (`512`-word lexicon, opener `SLATE`):** Standard Mode achieves `E[T] = 3.018` (`0.00%` fail) vs. Hard Mode `E[T] = 3.082` (`0.78%` fail), verified alongside alpha-beta pruned exact Bellman DP optimality on trap subsets.
+- **Absorbing Markov DP vs. Seeded Monte Carlo:** Across 10 spotlight targets, Hard Mode adds `+0.138` guesses and `+4.82 pp` fail rate, peaking on **`CATCH` (`+16.7 pp` fail)**, **`WATCH` (`+16.1 pp`)**, and **`MATCH` (`+15.3 pp`)**. Monte Carlo converged to exact Markov DP with mean **`TVD = 0.0205`**.
+- **Detrended Hard Mode Drivers &amp; Sensitivity:** Removing the quadratic adoption trend reveals strong Spearman correlation between Hard Mode share and puzzle difficulty ($\rho = 0.440, p = 3.2 \times 10^{-18}$). OAT tornado sweeps and centered Saltelli Sobol indices isolate candidate-vs-probe greediness (`solve_bonus`, span `0.350`, $S_1 \approx 1.0$) as the primary driver of bounded-rationality guess variance.

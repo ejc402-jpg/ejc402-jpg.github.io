@@ -1,0 +1,43 @@
+---
+title: "gcal-mass-deleter: Safe Bulk-Delete & Restore Extension for Google Calendar"
+summary: "Manifest V3 browser extension for safely clearing Gradescope-to-Calendar duplicate storms with UTC-normalized duplicate detection, Week-view drag-lasso selection, mandatory dry-run snapshots, downloadable JSON backup gates, and rate-limited restore."
+date: 2026-12-23
+category: "systems"
+stack: ["TypeScript", "Chrome Manifest V3", "esbuild", "Google Calendar API v3", "Node Test"]
+featured: false
+status: "in-progress"
+---
+
+import Callout from '../../components/Callout.astro';
+import GcalDeleterSandbox from '../../components/GcalDeleterSandbox.astro';
+
+<Callout type="warning" title="Work in Progress">
+The pure TypeScript core engine (filters, UTC-normalized duplicate fingerprinting, dry-run snapshots, schemaVersion-1 JSON backup/restore, rate-limiter with exponential backoff + jitter, and Week-view drag-lasso geometry) and automated unit tests are implemented. Live Google OAuth2 client verification on a burner Chrome profile and Chrome Web Store packaging are currently underway—this entry will be updated with repository and store links once shipped.
+</Callout>
+
+## 1. Motivation &amp; Safety-First Architecture
+
+External calendar feeds such as **Gradescope-to-Calendar** scripts frequently experience sync hiccups that flood a student's Google Calendar with dozens of identical assignment deadlines—often with mixed timezone representations (`-07:00` vs. `Z`) and inconsistent whitespace. Google Calendar's web UI offers neither regex bulk-filtering nor duplicate deduplication, while ad-hoc scripts risk silently wiping legitimate events.
+
+`gcal-mass-deleter` runs 100% client-side as a Chrome **Manifest V3** extension with one non-negotiable invariant: **no destructive API request can execute without a fresh dry-run snapshot and a verified local JSON backup download.**
+
+Try the live client-side safety-gate sandbox below—notice how modifying any filter immediately invalidates the active dry-run snapshot and re-locks the Delete button until a fresh preview and backup are completed.
+
+<GcalDeleterSandbox />
+
+---
+
+## 2. Core Engineering Invariants
+
+- **UTC-Canonical Duplicate Fingerprinting (`src/core/duplicates.ts`):** Normalizes titles (trim, collapse whitespace, lowercase) and maps timed events to UTC epoch milliseconds (`timed:<startMs>..<endMs>`) so `"2026-10-15T23:59:00-07:00"` and `"2026-10-16T06:59:00Z"` resolve to the same duplicate group, while all-day events use `all-day:<startDate>..<endDate>` to avoid midnight timezone shifts. Deterministic tie-breaking keeps the single earliest `created` copy (`kept.length === 1`, `toDelete.length === N - 1`).
+- **MV3 Service Worker Resilience (`src/background/service-worker.ts`):** Because closing a Chrome extension popup immediately terminates its JS context, long-running paginated scans, deletes, and restores execute in the background service worker with `chrome.storage.local` checkpoints and `chrome.alarms` watchdogs.
+- **Bounded Rate-Limiting &amp; Idempotent Retries (`src/core/rate-limiter.ts`):** Caps concurrent API calls, honors `Retry-After` headers with capped exponential backoff + jitter on `429`/`403` quota errors and transient `5xx` responses, and treats `404`/`410` on delete retries as idempotent successes.
+- **Safe Restore (`src/core/restore.ts`):** Re-inserts events strictly with `sendUpdates=none` (preventing attendee email spam) while stripping server-managed fields (`etag`, `htmlLink`, `iCalUID`, `created`, `updated`) to prevent `409` conflicts.
+- **Week-View Drag-Lasso (`src/content/lasso.ts` + `lasso-geometry.ts`):** Translates drag boxes across both the all-day banner strip and hourly time grid into exact API query windows so duplicates hidden behind `"+N more"` overflow chips are never missed.
+
+---
+
+## 3. Current Status &amp; Remaining Milestones
+
+- **Completed:** Strict erasable TypeScript core modules (`filters`, `duplicates`, `dry-run`, `backup`, `rate-limiter`, `restore`, `lasso-geometry`), MV3 popup &amp; service worker wiring, `esbuild` bundler, and `node:test` unit suites.
+- **Next Up:** End-to-end burner-account OAuth2 testing on live Google Calendar API v3, Week-view DOM selector hardening across Google Calendar UI updates, and public GitHub release.

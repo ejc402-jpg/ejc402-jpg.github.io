@@ -1,0 +1,45 @@
+---
+title: "BruinClubs: Local-First Full-Stack UCLA Organization Directory"
+summary: "Solo local-first refactoring of our UCLA CS 35L full-stack web platform—migrating from remote PostgreSQL and external email APIs to an offline SQLite + Prisma backend, zero-network mail sink, and automated integration test suite."
+date: 2026-12-23
+category: "swe"
+stack: ["React 19", "Express 5", "Prisma 6", "SQLite", "Tailwind CSS 4", "Playwright"]
+repoUrl: "https://github.com/ejc402-jpg/Bruin-Clubs"
+featured: false
+status: "in-progress"
+---
+
+import Callout from '../../components/Callout.astro';
+import BruinClubsSandbox from '../../components/BruinClubsSandbox.astro';
+
+<Callout type="warning" title="Work in Progress">
+The local-first backend refactor (SQLite schema, idempotent `db:setup`/`db:seed`/`db:reset`, zero-network local mail sink, `DEV_AUTH_BYPASS` guardrails, and Express API smoke/integration tests) is working end-to-end. Expanded Playwright browser E2E test coverage and final UI refinements are currently in progress—this entry will be updated as remaining milestones land.
+</Callout>
+
+## 1. Interactive Client-Side Sandbox
+
+Because this portfolio deploys statically on GitHub Pages without a live Express/SQLite server, the interactive sandbox below replicates the BruinClubs workflow directly in your browser using the exact seeded organizations, announcements, comments, reviews, and demo accounts from `server/prisma/seed.js`:
+
+<BruinClubsSandbox />
+
+---
+
+## 2. CS 35L Provenance &amp; Solo Local-First Refactor
+
+BruinClubs started as a collaborative **UCLA CS 35L (Software Construction)** course project for browsing campus organizations, joining clubs, reading club announcements, and posting student reviews. While functional during the quarter, the original deployment relied on shared remote PostgreSQL credentials and the external Resend email API—breaking reproducibility once shared team infrastructure expired.
+
+In this solo local-first continuation, the architecture was overhauled so the full stack runs offline with a single command (`pnpm db:setup && pnpm dev`):
+
+| Subsystem | Original CS 35L Team Setup | Solo Local-First Edition |
+| :--- | :--- | :--- |
+| **Database** | Shared remote PostgreSQL + Postgres-only migrations | Self-contained local SQLite (`server/prisma/dev.db`) with idempotent `upsert` seed &amp; reset scripts |
+| **Email Verification** | External Resend SDK + remote API keys | Zero-network local mail sink (`server/src/email.js`) logging verification/reset links to stdout &amp; an in-memory ring buffer |
+| **Local Demo Auth** | Manual email round-trips required | Safe `DEV_AUTH_BYPASS` helper (hard-disabled via `404` in `production` &amp; `test`) for one-click student/club sign-in |
+| **Reliability &amp; Security** | Mixed OS path casing, `passwordHash` leaked in club responses | Fixed Linux/WSL2 case-sensitive imports, deduplicated Prisma models, stripped `passwordHash`, added temp-DB integration tests |
+
+---
+
+## 3. Relational Schema &amp; Remaining Milestones
+
+- **Data Model (`server/prisma/schema.prisma`):** Models `User` (`@ucla.edu`/`@g.ucla.edu` domain enforcement), `Club` (unique slugs &amp; serialized tag arrays), `Post` / `PostLike` / `PostComment` / `PostCommentReply`, `Review` / `Reply` / `Report`, and opaque 30-day cookie `Session` tokens (`sid` + `bcrypt`).
+- **Next Up:** Expanding Playwright end-to-end browser tests (`tests/`) covering full signup/verification, club posting, and review moderation flows, followed by final solo release polish.

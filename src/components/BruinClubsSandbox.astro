@@ -1,0 +1,590 @@
+---
+---
+
+<section
+  id="bruinclubs-sandbox-root"
+  class="not-prose my-8 lg:-mx-12 xl:-mx-20 rounded-sm border border-neutral-200 bg-white text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+>
+  <!-- Header & Local Dev Auth Bar -->
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 sm:px-5">
+    <div>
+      <h3 class="font-serif-academic text-lg font-normal text-neutral-900 leading-snug">
+        Interactive BruinClubs Local-First Sandbox
+      </h3>
+      <p class="font-mono text-[11px] text-neutral-500 mt-0.5">
+        Client-side replica seeded from <code>server/prisma/seed.js</code> &middot; Switch demo roles, join clubs, post announcements, and rate organizations.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+      <label class="inline-flex items-center gap-1.5 text-neutral-600">
+        <span class="uppercase text-[10px]">Dev Auth:</span>
+        <select
+          id="bc-role-select"
+          class="px-2 py-1 rounded-sm border border-neutral-300 bg-white text-neutral-900 cursor-pointer"
+        >
+          <option value="student-demo" selected>Student (demo@ucla.edu)</option>
+          <option value="student-reviewer">Reviewer (bruin.reviewer@g.ucla.edu)</option>
+          <option value="club-acm">Club Admin (acm@ucla.edu)</option>
+        </select>
+      </label>
+      <button
+        type="button"
+        id="bc-reset-btn"
+        class="px-2.5 py-1 rounded-sm border border-neutral-300 bg-white text-neutral-700 hover:border-neutral-900 cursor-pointer"
+      >
+        Reset Seed DB
+      </button>
+    </div>
+  </div>
+
+  <!-- Search & Tag Filters -->
+  <div class="border-b border-neutral-200 bg-white px-4 py-3 sm:px-5 space-y-2.5">
+    <div class="flex flex-wrap items-center gap-2">
+      <input
+        id="bc-search-input"
+        type="text"
+        placeholder="Search UCLA clubs by name or description…"
+        class="flex-1 min-w-[200px] px-2.5 py-1.5 font-mono text-xs border border-neutral-300 rounded-sm bg-white focus:outline-none focus:border-neutral-900"
+      />
+      <button
+        type="button"
+        id="bc-sim-verify-btn"
+        class="font-mono text-[11px] px-2.5 py-1.5 rounded-sm border border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-900 cursor-pointer"
+      >
+        Simulate Local Mail Sink
+      </button>
+    </div>
+    <div id="bc-tag-bar" class="flex flex-wrap gap-1.5 font-mono text-[10px]"></div>
+    <div id="bc-mail-sink" class="hidden rounded-sm border border-blue-200 bg-blue-50/70 px-3 py-2 font-mono text-[11px] text-blue-900"></div>
+  </div>
+
+  <!-- Two-Column Directory + Club Detail -->
+  <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-5 items-start">
+    <!-- Left: Club Directory -->
+    <div class="space-y-2">
+      <div class="flex items-center justify-between font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+        <span>UCLA Directory</span>
+        <span id="bc-club-count" class="tabular-nums">6 clubs</span>
+      </div>
+      <div id="bc-club-list" class="space-y-2"></div>
+    </div>
+
+    <!-- Right: Active Club Detail -->
+    <div id="bc-detail-panel" class="rounded-sm border border-neutral-200 bg-neutral-50/40 p-4 space-y-4">
+      <!-- Rendered dynamically -->
+    </div>
+  </div>
+</section>
+
+<script>
+  interface SeedClub {
+    id: string;
+    name: string;
+    slug: string;
+    email: string;
+    description: string;
+    tags: string[];
+    members: string[];
+  }
+
+  interface SeedPost {
+    id: string;
+    clubId: string;
+    content: string;
+    likes: string[];
+    comments: Array<{ id: string; author: string; content: string }>;
+  }
+
+  interface SeedReview {
+    id: string;
+    clubId: string;
+    author: string;
+    rating: number;
+    body: string;
+    upvotes: number;
+    votedBy: Record<string, 1 | -1>;
+  }
+
+  const ACCOUNTS = {
+    'student-demo': { id: 'seed-user-demo', email: 'demo@ucla.edu', role: 'student' as const, clubId: null },
+    'student-reviewer': { id: 'seed-user-reviewer', email: 'bruin.reviewer@g.ucla.edu', role: 'student' as const, clubId: null },
+    'club-acm': { id: 'seed-club-acm', email: 'acm@ucla.edu', role: 'club' as const, clubId: 'seed-club-acm' },
+  };
+
+  function makeInitialState(): {
+    clubs: SeedClub[];
+    posts: SeedPost[];
+    reviews: SeedReview[];
+  } {
+    return {
+      clubs: [
+        {
+          id: 'seed-club-acm',
+          name: 'ACM at UCLA',
+          slug: 'acm-at-ucla',
+          email: 'acm@ucla.edu',
+          description: 'UCLA’s largest computer science community hosting workshops, hackathons, and technical committees.',
+          tags: ['ACADEMIC', 'PROFESSIONAL'],
+          members: ['demo@ucla.edu', 'bruin.reviewer@g.ucla.edu'],
+        },
+        {
+          id: 'seed-club-robotics',
+          name: 'UCLA Bruin Robotics',
+          slug: 'ucla-bruin-robotics',
+          email: 'robotics@ucla.edu',
+          description: 'Interdisciplinary student engineers designing autonomous rovers, drones, and combat robots.',
+          tags: ['ACADEMIC', 'HOBBIES'],
+          members: ['bruin.reviewer@g.ucla.edu'],
+        },
+        {
+          id: 'seed-club-outdoors',
+          name: 'Bruin Outdoor Adventures',
+          slug: 'bruin-outdoor-adventures',
+          email: 'outdoors@ucla.edu',
+          description: 'Weekend hiking, backpacking, and camping trips across Southern California trails.',
+          tags: ['RECREATION', 'HEALTH'],
+          members: ['demo@ucla.edu'],
+        },
+        {
+          id: 'seed-club-photo',
+          name: 'UCLA Film & Photography Society',
+          slug: 'ucla-film-photography-society',
+          email: 'photo@ucla.edu',
+          description: 'Photowalks, darkroom sessions, and critique nights for analog and digital photographers.',
+          tags: ['CREATIVE', 'HOBBIES'],
+          members: [],
+        },
+        {
+          id: 'seed-club-gamedev',
+          name: 'Bruin Game Dev',
+          slug: 'bruin-game-dev',
+          email: 'gamedev@ucla.edu',
+          description: 'Game jams, playtesting nights, and collaborative indie game teams open to artists, designers, and coders.',
+          tags: ['GAMING', 'CREATIVE'],
+          members: [],
+        },
+        {
+          id: 'seed-club-service',
+          name: 'Bruin Community Volunteers',
+          slug: 'bruin-community-volunteers',
+          email: 'service@ucla.edu',
+          description: 'Weekly local tutoring, food pantry drives, and neighborhood sustainability projects in LA.',
+          tags: ['SERVICE', 'CULTURAL'],
+          members: [],
+        },
+      ],
+      posts: [
+        {
+          id: 'seed-post-acm-welcome',
+          clubId: 'seed-club-acm',
+          content: 'Spring quarter kickoff this Thursday at Boelter 3400! Come meet our committees and grab pizza.',
+          likes: ['demo@ucla.edu'],
+          comments: [
+            { id: 'c-1', author: 'demo@ucla.edu', content: 'Is beginner experience okay for the workshops?' },
+            { id: 'c-2', author: 'acm@ucla.edu', content: 'Yes! No prior background required — just bring your laptop.' },
+          ],
+        },
+        {
+          id: 'seed-post-outdoors-hike',
+          clubId: 'seed-club-outdoors',
+          content: 'Saturday sunrise hike at Solstice Canyon — carpools leave from De Neve turnaround at 7:00 AM.',
+          likes: [],
+          comments: [],
+        },
+      ],
+      reviews: [
+        {
+          id: 'seed-review-acm-1',
+          clubId: 'seed-club-acm',
+          author: 'bruin.reviewer@g.ucla.edu',
+          rating: 5,
+          body: 'Super welcoming workshops and a great way to meet other CS students early on.',
+          upvotes: 4,
+          votedBy: {},
+        },
+        {
+          id: 'seed-review-robotics-1',
+          clubId: 'seed-club-robotics',
+          author: 'demo@ucla.edu',
+          rating: 4,
+          body: 'Hands-on hardware experience right away, though lab weeks before competitions get intense.',
+          upvotes: 2,
+          votedBy: {},
+        },
+      ],
+    };
+  }
+
+  const root = document.getElementById('bruinclubs-sandbox-root');
+  if (root) {
+    let state = makeInitialState();
+    let currentAccountKey: keyof typeof ACCOUNTS = 'student-demo';
+    let selectedTag = 'ALL';
+    let searchQuery = '';
+    let selectedClubId = 'seed-club-acm';
+    let detailTab: 'posts' | 'reviews' = 'posts';
+
+    const ALL_TAGS = [
+      'ALL',
+      'ACADEMIC',
+      'PROFESSIONAL',
+      'HOBBIES',
+      'RECREATION',
+      'HEALTH',
+      'CREATIVE',
+      'GAMING',
+      'SERVICE',
+      'CULTURAL',
+    ];
+
+    const roleSelect = document.getElementById('bc-role-select') as HTMLSelectElement;
+    const searchInput = document.getElementById('bc-search-input') as HTMLInputElement;
+    const mailSinkEl = document.getElementById('bc-mail-sink')!;
+
+    function account() {
+      return ACCOUNTS[currentAccountKey];
+    }
+
+    function avgRating(clubId: string): string {
+      const list = state.reviews.filter((r) => r.clubId === clubId);
+      if (list.length === 0) return '—';
+      const sum = list.reduce((acc, r) => acc + r.rating, 0);
+      return (sum / list.length).toFixed(1);
+    }
+
+    function renderTags() {
+      const bar = document.getElementById('bc-tag-bar')!;
+      bar.innerHTML = '';
+      for (const tag of ALL_TAGS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const active = tag === selectedTag;
+        btn.className = `px-2 py-0.5 rounded-sm border cursor-pointer transition-colors ${
+          active
+            ? 'border-neutral-900 bg-neutral-900 text-white'
+            : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-neutral-400'
+        }`;
+        btn.textContent = tag;
+        btn.addEventListener('click', () => {
+          selectedTag = tag;
+          renderTags();
+          renderDirectory();
+        });
+        bar.appendChild(btn);
+      }
+    }
+
+    function renderDirectory() {
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = state.clubs.filter((club) => {
+        if (selectedTag !== 'ALL' && !club.tags.includes(selectedTag)) return false;
+        if (
+          q &&
+          !club.name.toLowerCase().includes(q) &&
+          !club.description.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      });
+
+      document.getElementById('bc-club-count')!.textContent = `${filtered.length} clubs`;
+      const listEl = document.getElementById('bc-club-list')!;
+      listEl.innerHTML = '';
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="font-mono text-xs text-neutral-500 p-3 border border-neutral-200 rounded-sm">No matching clubs.</div>';
+        return;
+      }
+
+      if (!filtered.some((c) => c.id === selectedClubId)) {
+        selectedClubId = filtered[0].id;
+      }
+
+      const me = account();
+      for (const club of filtered) {
+        const isSelected = club.id === selectedClubId;
+        const joined = club.members.includes(me.email);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `w-full text-left p-3 rounded-sm border transition-colors cursor-pointer ${
+          isSelected
+            ? 'border-neutral-900 bg-neutral-50'
+            : 'border-neutral-200 bg-white hover:border-neutral-400'
+        }`;
+        btn.innerHTML = `
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="font-medium text-sm text-neutral-900">${club.name}</span>
+            <span class="font-mono text-[11px] text-amber-700 shrink-0">&#9733; ${avgRating(club.id)}</span>
+          </div>
+          <p class="mt-1 text-xs text-neutral-600 line-clamp-2">${club.description}</p>
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-1 font-mono text-[10px]">
+            <div class="flex gap-1">
+              ${club.tags.map((t) => `<span class="px-1.5 py-0.5 bg-neutral-100 text-neutral-600 rounded-sm">${t}</span>`).join('')}
+            </div>
+            ${joined ? '<span class="text-emerald-700 font-medium">Joined</span>' : `<span class="text-neutral-400">${club.members.length} members</span>`}
+          </div>`;
+        btn.addEventListener('click', () => {
+          selectedClubId = club.id;
+          renderDirectory();
+          renderDetail();
+        });
+        listEl.appendChild(btn);
+      }
+    }
+
+    function renderDetail() {
+      const panel = document.getElementById('bc-detail-panel')!;
+      const club = state.clubs.find((c) => c.id === selectedClubId);
+      if (!club) return;
+
+      const me = account();
+      const isJoined = club.members.includes(me.email);
+      const isClubOwner = me.role === 'club' && me.clubId === club.id;
+      const clubPosts = state.posts.filter((p) => p.clubId === club.id);
+      const clubReviews = state.reviews.filter((r) => r.clubId === club.id);
+
+      panel.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 pb-3">
+          <div>
+            <h4 class="font-serif-academic text-xl font-normal text-neutral-900">${club.name}</h4>
+            <p class="mt-1 text-xs text-neutral-600 leading-relaxed">${club.description}</p>
+            <div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] text-neutral-500">
+              <span>${club.email}</span>
+              <span>&middot;</span>
+              <span>${club.members.length} member${club.members.length === 1 ? '' : 's'}</span>
+              <span>&middot;</span>
+              <span class="text-amber-700 font-medium">&#9733; ${avgRating(club.id)} (${clubReviews.length} review${clubReviews.length === 1 ? '' : 's'})</span>
+            </div>
+          </div>
+          <div>
+            ${
+              me.role === 'student'
+                ? `<button type="button" id="bc-join-btn" class="font-mono text-xs px-3 py-1.5 rounded-sm cursor-pointer transition-colors ${
+                    isJoined
+                      ? 'border border-neutral-300 bg-white text-neutral-800 hover:border-red-600 hover:text-red-700'
+                      : 'bg-neutral-900 text-white hover:bg-neutral-800'
+                  }">${isJoined ? 'Leave Club' : 'Join Club'}</button>`
+                : `<span class="font-mono text-[11px] px-2 py-1 rounded-sm bg-blue-50 border border-blue-200 text-blue-800">${isClubOwner ? 'Managing this club' : 'Club account (read-only here)'}</span>`
+            }
+          </div>
+        </div>
+
+        <div class="inline-flex rounded-sm border border-neutral-200 bg-white p-0.5 font-mono text-xs">
+          <button type="button" data-bc-sub="posts" class="px-2.5 py-1 rounded-sm cursor-pointer ${detailTab === 'posts' ? 'bg-neutral-900 text-white' : 'text-neutral-600'}">
+            Announcements (${clubPosts.length})
+          </button>
+          <button type="button" data-bc-sub="reviews" class="px-2.5 py-1 rounded-sm cursor-pointer ${detailTab === 'reviews' ? 'bg-neutral-900 text-white' : 'text-neutral-600'}">
+            Reviews (${clubReviews.length})
+          </button>
+        </div>
+
+        <div id="bc-sub-content" class="space-y-3"></div>`;
+
+      panel.querySelector('#bc-join-btn')?.addEventListener('click', () => {
+        if (isJoined) {
+          club.members = club.members.filter((m) => m !== me.email);
+        } else {
+          club.members.push(me.email);
+        }
+        renderDirectory();
+        renderDetail();
+      });
+
+      panel.querySelectorAll<HTMLButtonElement>('[data-bc-sub]').forEach((b) => {
+        b.addEventListener('click', () => {
+          detailTab = b.dataset.bcSub as 'posts' | 'reviews';
+          renderDetail();
+        });
+      });
+
+      const subContent = panel.querySelector('#bc-sub-content')!;
+      if (detailTab === 'posts') {
+        if (isClubOwner) {
+          const form = document.createElement('form');
+          form.className = 'flex gap-2';
+          form.innerHTML = `
+            <input type="text" required placeholder="Publish a new club announcement as ${me.email}…" class="flex-1 px-2.5 py-1.5 font-mono text-xs border border-neutral-300 rounded-sm bg-white" />
+            <button type="submit" class="px-3 py-1.5 font-mono text-xs bg-neutral-900 text-white rounded-sm cursor-pointer">Post</button>`;
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const inp = form.querySelector('input')!;
+            const txt = inp.value.trim();
+            if (!txt) return;
+            state.posts.unshift({
+              id: `post-${Date.now()}`,
+              clubId: club.id,
+              content: txt,
+              likes: [],
+              comments: [],
+            });
+            renderDetail();
+          });
+          subContent.appendChild(form);
+        }
+
+        if (clubPosts.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'font-mono text-xs text-neutral-500';
+          empty.textContent = 'No announcements yet for this club. Switch to Club Admin on ACM at UCLA to publish one.';
+          subContent.appendChild(empty);
+        } else {
+          for (const post of clubPosts) {
+            const liked = post.likes.includes(me.email);
+            const card = document.createElement('div');
+            card.className = 'rounded-sm border border-neutral-200 bg-white p-3 space-y-2';
+            card.innerHTML = `
+              <p class="text-sm text-neutral-800 leading-relaxed">${post.content}</p>
+              <div class="flex items-center gap-3 font-mono text-[11px]">
+                <button type="button" data-like-post="${post.id}" class="px-2 py-0.5 rounded-sm border cursor-pointer ${liked ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-neutral-200 text-neutral-600 hover:border-neutral-400'}">
+                  ${liked ? '♥ Liked' : '♡ Like'} (${post.likes.length})
+                </button>
+                <span class="text-neutral-400">${post.comments.length} comment${post.comments.length === 1 ? '' : 's'}</span>
+              </div>
+              <div class="space-y-1 pl-3 border-l border-neutral-200">
+                ${post.comments
+                  .map(
+                    (c) => `
+                  <div class="text-xs text-neutral-700">
+                    <span class="font-mono text-[10px] text-neutral-500">${c.author}:</span> ${c.content}
+                  </div>`
+                  )
+                  .join('')}
+              </div>
+              <form data-comment-form="${post.id}" class="flex gap-1.5 pt-1">
+                <input type="text" placeholder="Add a comment as ${me.email}…" class="flex-1 px-2 py-1 font-mono text-[11px] border border-neutral-200 rounded-sm bg-neutral-50 focus:bg-white focus:outline-none focus:border-neutral-900" />
+                <button type="submit" class="px-2 py-1 font-mono text-[11px] border border-neutral-300 rounded-sm hover:border-neutral-900 cursor-pointer">Reply</button>
+              </form>`;
+
+            card.querySelector('[data-like-post]')!.addEventListener('click', () => {
+              if (liked) post.likes = post.likes.filter((x) => x !== me.email);
+              else post.likes.push(me.email);
+              renderDetail();
+            });
+
+            card.querySelector('[data-comment-form]')!.addEventListener('submit', (e) => {
+              e.preventDefault();
+              const inp = card.querySelector('input')!;
+              const text = inp.value.trim();
+              if (!text) return;
+              post.comments.push({ id: `c-${Date.now()}`, author: me.email, content: text });
+              renderDetail();
+            });
+
+            subContent.appendChild(card);
+          }
+        }
+      } else {
+        // Reviews tab
+        if (me.role === 'student') {
+          const form = document.createElement('form');
+          form.className = 'rounded-sm border border-neutral-200 bg-white p-3 space-y-2';
+          form.innerHTML = `
+            <div class="flex items-center justify-between font-mono text-[11px]">
+              <span class="text-neutral-600">Write a review as <strong>${me.email}</strong></span>
+              <select class="px-2 py-0.5 border border-neutral-300 rounded-sm bg-white">
+                <option value="5">★★★★★ (5)</option>
+                <option value="4">★★★★☆ (4)</option>
+                <option value="3">★★★☆☆ (3)</option>
+                <option value="2">★★☆☆☆ (2)</option>
+                <option value="1">★☆☆☆☆ (1)</option>
+              </select>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" required placeholder="Share your experience with this club…" class="flex-1 px-2.5 py-1.5 font-mono text-xs border border-neutral-300 rounded-sm" />
+              <button type="submit" class="px-3 py-1.5 font-mono text-xs bg-neutral-900 text-white rounded-sm cursor-pointer">Submit</button>
+            </div>`;
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const rating = Number(form.querySelector('select')!.value);
+            const body = form.querySelector('input')!.value.trim();
+            if (!body) return;
+            state.reviews.unshift({
+              id: `rev-${Date.now()}`,
+              clubId: club.id,
+              author: me.email,
+              rating,
+              body,
+              upvotes: 1,
+              votedBy: { [me.email]: 1 },
+            });
+            renderDirectory();
+            renderDetail();
+          });
+          subContent.appendChild(form);
+        }
+
+        if (clubReviews.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'font-mono text-xs text-neutral-500';
+          empty.textContent = 'No reviews yet — be the first Bruin to rate this club!';
+          subContent.appendChild(empty);
+        } else {
+          for (const rev of clubReviews) {
+            const myVote = rev.votedBy[me.email] ?? 0;
+            const card = document.createElement('div');
+            card.className = 'rounded-sm border border-neutral-200 bg-white p-3 space-y-1.5';
+            card.innerHTML = `
+              <div class="flex items-center justify-between font-mono text-[11px]">
+                <span class="text-neutral-600">${rev.author}</span>
+                <span class="text-amber-700">${'★'.repeat(rev.rating)}${'☆'.repeat(5 - rev.rating)}</span>
+              </div>
+              <p class="text-sm text-neutral-800">${rev.body}</p>
+              <div class="flex items-center gap-2 font-mono text-[11px]">
+                <button type="button" data-vote="up" class="px-2 py-0.5 rounded-sm border cursor-pointer ${myVote === 1 ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-neutral-200 text-neutral-600'}">
+                  ▲ Helpful (${rev.upvotes})
+                </button>
+              </div>`;
+            card.querySelector('[data-vote="up"]')!.addEventListener('click', () => {
+              if (myVote === 1) {
+                rev.upvotes -= 1;
+                delete rev.votedBy[me.email];
+              } else {
+                rev.upvotes += 1;
+                rev.votedBy[me.email] = 1;
+              }
+              renderDetail();
+            });
+            subContent.appendChild(card);
+          }
+        }
+      }
+    }
+
+    roleSelect.addEventListener('change', () => {
+      currentAccountKey = roleSelect.value as keyof typeof ACCOUNTS;
+      renderDirectory();
+      renderDetail();
+    });
+
+    searchInput.addEventListener('input', () => {
+      searchQuery = searchInput.value;
+      renderDirectory();
+      renderDetail();
+    });
+
+    document.getElementById('bc-sim-verify-btn')!.addEventListener('click', () => {
+      const token = Math.random().toString(36).slice(2, 12);
+      mailSinkEl.innerHTML = `[local-mail-sink] Zero-network verification intercepted for <strong>${account().email}</strong> &rarr; <code>GET /auth/verify-email?token=dev_${token}</code> (no external SMTP / Resend calls).`;
+      mailSinkEl.classList.remove('hidden');
+    });
+
+    document.getElementById('bc-reset-btn')!.addEventListener('click', () => {
+      state = makeInitialState();
+      selectedTag = 'ALL';
+      searchQuery = '';
+      searchInput.value = '';
+      selectedClubId = 'seed-club-acm';
+      detailTab = 'posts';
+      mailSinkEl.classList.add('hidden');
+      renderTags();
+      renderDirectory();
+      renderDetail();
+    });
+
+    renderTags();
+    renderDirectory();
+    renderDetail();
+  }
+</script>

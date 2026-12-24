@@ -21,6 +21,11 @@ const links = [
   ...(entry.data.repoUrl ? [{ label: 'Repository', href: entry.data.repoUrl }] : []),
   ...(entry.data.liveUrl ? [{ label: 'Live Site', href: entry.data.liveUrl }] : []),
 ];
+const meta = [
+  entry.data.category,
+  ...(entry.data.status === 'in-progress' ? ['in progress'] : []),
+  ...entry.data.stack,
+];
 ---
 
 <ProseLayout
@@ -29,7 +34,7 @@ const links = [
   date={entry.data.date}
   backHref="/projects"
   backLabel="Projects"
-  meta={[entry.data.category, ...entry.data.stack]}
+  meta={meta}
   links={links}
 >
   <Content />

@@ -4,7 +4,14 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import ProjectCard from '../../components/ProjectCard.astro';
 
 const projects = (await getCollection('projects', ({ data }) => data.status !== 'archived'))
-  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+  .sort((a, b) => {
+    const statusRank = (s: string) => (s === 'shipped' ? 0 : 1);
+    if (statusRank(a.data.status) !== statusRank(b.data.status)) {
+      return statusRank(a.data.status) - statusRank(b.data.status);
+    }
+    if (a.data.featured !== b.data.featured) return a.data.featured ? -1 : 1;
+    return b.data.date.valueOf() - a.data.date.valueOf();
+  });
 
 const categories = ['all', 'swe', 'ml', 'applied-math', 'systems'] as const;
 ---

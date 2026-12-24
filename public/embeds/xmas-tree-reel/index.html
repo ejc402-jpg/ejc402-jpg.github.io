@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>xmas-tree-reel // 3D ASCII, Math &amp; CS Terminal</title>
+  <meta
+    name="description"
+    content="Zero-dependency single-page 3D Christmas tree visualizer with ASCII, UCLA Math equations, and UCLA CS code modes."
+  />
+  <style>
+    :root {
+      --bg-void: #030504;
+      --hud-bg: rgba(8, 12, 10, 0.74);
+      --hud-border: rgba(255, 255, 255, 0.14);
+      --hud-text: #d7e6dc;
+      --hud-dim: rgba(255, 255, 255, 0.48);
+      --hud-faint: rgba(255, 255, 255, 0.24);
+      --accent: #34d399;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: var(--hud-text);
+      font-family: var(--font-mono);
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #stage:active {
+      cursor: grabbing;
+    }
+
+    .stage-fallback {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--hud-text);
+      background: var(--bg-void);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .stage-fallback[hidden] {
+      display: none;
+    }
+
+    /* Subtle CRT vignette and faint scanline overlay */
+    .crt-vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(
+        ellipse at 50% 48%,
+        rgba(0, 0, 0, 0) 48%,
+        rgba(0, 0, 0, 0.48) 82%,
+        rgba(0, 0, 0, 0.84) 100%
+      );
+      z-index: 2;
+    }
+
+    .crt-scanlines {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0) 0px,
+        rgba(255, 255, 255, 0) 2px,
+        rgba(0, 0, 0, 0.14) 3px
+      );
+      opacity: 0.45;
+      z-index: 3;
+    }
+
+    /* Minimal translucent terminal HUD */
+    .hud-layer {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 18px;
+    }
+
+    .hud-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-row--bottom {
+      align-items: flex-end;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      line-height: 1.25;
+      color: var(--hud-text);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-title {
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.95);
+    }
+
+    .hud-sep {
+      color: var(--hud-faint);
+    }
+
+    .hud-muted {
+      color: var(--hud-dim);
+    }
+
+    .hud-strong {
+      color: rgba(255, 255, 255, 0.94);
+    }
+
+    .hud-phase {
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .hud-chip {
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-family: inherit;
+      letter-spacing: 0.03em;
+      color: var(--hud-text);
+      transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.12s ease;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .hud-chip:hover {
+      border-color: rgba(255, 255, 255, 0.38);
+      background: rgba(20, 28, 24, 0.86);
+    }
+
+    .hud-chip:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .hud-chip:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .hud-chip.active {
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .hud-chip--link {
+      text-decoration: none;
+    }
+
+    .hud-chip[hidden] {
+      display: none;
+    }
+
+    .is-embed .hud-layer {
+      padding: 10px 12px;
+    }
+
+    .is-embed .hud-group {
+      gap: 6px;
+    }
+
+    .is-embed .hud-badge,
+    .is-embed .hud-chip {
+      font-size: 10px;
+      padding: 5px 8px;
+    }
+
+    .is-embed .hide-embed {
+      display: none;
+    }
+
+    @media (max-height: 520px) {
+      .hud-layer {
+        padding: 10px 12px;
+      }
+
+      .hud-badge,
+      .hud-chip {
+        font-size: 10px;
+        padding: 5px 8px;
+      }
+    }
+
+    .key-cap {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-weight: 700;
+      font-size: 10px;
+      color: #f4faf6;
+    }
+
+    .phase-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    @media (max-width: 720px) {
+      .hide-sm {
+        display: none;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .hud-layer {
+        padding: 10px 12px;
+      }
+
+      .hud-group {
+        gap: 6px;
+      }
+
+      .hud-badge,
+      .hud-chip {
+        font-size: 10px;
+        padding: 5px 8px;
+      }
+
+      .hide-xs {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hud-chip {
+        transition: none;
+      }
+
+      .hud-chip:active {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage" role="img" aria-label="3D Christmas Tree Terminal Visualizer"></canvas>
+  <div id="stageFallback" class="stage-fallback" hidden>
+    <p>Canvas 2D rendering is unavailable in this browser.</p>
+  </div>
+  <noscript>
+    <div class="stage-fallback">
+      <p>Enable JavaScript to view the interactive 3D Christmas tree visualizer.</p>
+    </div>
+  </noscript>
+
+  <div class="crt-vignette" aria-hidden="true"></div>
+  <div class="crt-scanlines" aria-hidden="true"></div>
+
+  <!-- Minimal Translucent Terminal HUD -->
+  <div class="hud-layer">
+    <!-- Top Row: Title / Phase / Mode / Light / Theme -->
+    <div class="hud-row">
+      <div class="hud-badge">
+        <span class="phase-dot" id="phaseDot" aria-hidden="true"></span>
+        <span class="hud-title">xmas-tree-reel</span>
+        <span class="hud-sep" aria-hidden="true">|</span>
+        <span id="phaseLabel" class="hud-phase" aria-live="polite">BUILDING</span>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-badge">
+          <span class="hud-muted">MODE:</span>
+          <span id="modeLabel" class="hud-strong">ASCII</span>
+        </div>
+        <div class="hud-badge hide-sm hide-embed">
+          <span class="hud-muted">LIGHT:</span>
+          <span id="lightLabel" class="hud-strong">Spiral Chase</span>
+        </div>
+        <div class="hud-badge hide-xs hide-embed">
+          <span class="hud-muted">THEME:</span>
+          <span id="themeLabel" class="hud-strong">Classic Pine</span>
+        </div>
+        <a
+          class="hud-chip hud-chip--link"
+          id="btnPopout"
+          href="./"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open standalone full-screen view"
+          hidden
+        >
+          <span>Full</span>
+          <span aria-hidden="true">&#8599;</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Bottom Row: Hotkey Chips & Drag Hint -->
+    <div class="hud-row hud-row--bottom">
+      <div class="hud-group" role="toolbar" aria-label="Visualizer controls">
+        <button class="hud-chip" id="btnNew" type="button" title="Generate new random tree (R)">
+          <span class="key-cap">R</span>
+          <span>New Tree</span>
+        </button>
+        <button class="hud-chip" id="btnPause" type="button" aria-pressed="false" title="Pause or Resume (Space)">
+          <span class="key-cap">Space</span>
+          <span id="pauseText">Pause</span>
+        </button>
+        <button class="hud-chip" id="btnMode" type="button" title="Cycle ASCII, UCLA Math, and UCLA CS modes (M)">
+          <span class="key-cap">M</span>
+          <span id="modeBtnText">Mode: ASCII</span>
+        </button>
+        <button class="hud-chip" id="btnLight" type="button" title="Cycle lighting mode (L)">
+          <span class="key-cap">L</span>
+          <span>Lights</span>
+        </button>
+        <button class="hud-chip" id="btnTheme" type="button" title="Cycle color theme (T)">
+          <span class="key-cap">T</span>
+          <span>Theme</span>
+        </button>
+      </div>
+
+      <div class="hud-badge hud-muted hide-xs hide-embed" id="dragHint">
+        Drag to rotate &middot; vertical tilt
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. Themes, Lighting Modes & Symbol Modes (ASCII / Math / CS)
+      // ============================================================
+      const THEMES = [
+        {
+          name: 'Classic Pine',
+          accent: '#34d399',
+          bg: '#030504',
+          pillBg: 'rgba(4, 14, 10, 0.72)',
+          foliage: ['#0c2918', '#144428', '#1e663a', '#2e8b52', '#4cb872', '#8ce6a6'],
+          trunk: ['#3d2314', '#5c361e', '#7a4b2a', '#996038'],
+          star: ['#ffd166', '#ffe89a', '#fffbe6'],
+          starGlow: 'rgba(255, 214, 102, 0.36)',
+          ornaments: ['#ff4d5a', '#ffd166', '#56cfe1', '#f7f9fc', '#ff9f1c'],
+          spiral: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#ff7b00'],
+          formula: ['#9ef0b8', '#ffd166', '#72efdd', '#ffccd5', '#fff3b0'],
+          snow: '#b9d4c5',
+          ground: '#22382c'
+        },
+        {
+          name: 'Frosty Ice',
+          accent: '#38bdf8',
+          bg: '#020508',
+          pillBg: 'rgba(3, 10, 18, 0.74)',
+          foliage: ['#0b2236', '#123957', '#1d5a82', '#3184b3', '#60b6e0', '#b8e8ff'],
+          trunk: ['#2c3742', '#3e4d5c', '#526578', '#687e94'],
+          star: ['#a5f3fc', '#e0f2fe', '#ffffff'],
+          starGlow: 'rgba(125, 211, 252, 0.4)',
+          ornaments: ['#e0f2fe', '#38bdf8', '#c084fc', '#f8fafc', '#67e8f9'],
+          spiral: ['#38bdf8', '#a5f3fc', '#e0f2fe', '#818cf8', '#f0f9ff'],
+          formula: ['#bae6fd', '#67e8f9', '#e0f2fe', '#c4b5fd', '#ffffff'],
+          snow: '#d8f1ff',
+          ground: '#1d364a'
+        },
+        {
+          name: 'Cyberpunk Neon',
+          accent: '#f472b6',
+          bg: '#050208',
+          pillBg: 'rgba(10, 4, 18, 0.74)',
+          foliage: ['#161133', '#231c54', '#134e5e', '#0891b2', '#22d3ee', '#99f6e4'],
+          trunk: ['#331438', '#4f1e56', '#702a78', '#9638a1'],
+          star: ['#f472b6', '#fbcfe8', '#ffffff'],
+          starGlow: 'rgba(244, 114, 182, 0.42)',
+          ornaments: ['#f472b6', '#22d3ee', '#fde047', '#a855f7', '#4ade80'],
+          spiral: ['#ff007f', '#00f5d4', '#fee440', '#9b5de5', '#00bbf9'],
+          formula: ['#67e8f9', '#f9a8d4', '#fde047', '#c084fc', '#86efac'],
+          snow: '#f5d0fe',
+          ground: '#2a163b'
+        },
+        {
+          name: 'Candy Crimson',
+          accent: '#fb7185',
+          bg: '#060303',
+          pillBg: 'rgba(16, 6, 7, 0.74)',
+          foliage: ['#18291d', '#243d2b', '#33573d', '#487a56', '#6da67c', '#a3d9b1'],
+          trunk: ['#4a1f1b', '#692c26', '#8a3c35', '#ad4f46'],
+          star: ['#fde68a', '#fef3c7', '#ffffff'],
+          starGlow: 'rgba(251, 113, 133, 0.34)',
+          ornaments: ['#ff2e4c', '#ffffff', '#ff8fa3', '#ffd166', '#e11d48'],
+          spiral: ['#ff2e4c', '#ffffff', '#ff5d78', '#ffe4e6', '#ffd166'],
+          formula: ['#fecdd3', '#fde68a', '#ffffff', '#fda4af', '#bbf7d0'],
+          snow: '#ffe4e6',
+          ground: '#3d1f24'
+        },
+        {
+          name: 'Retro Amber CRT',
+          accent: '#f59e0b',
+          bg: '#050401',
+          pillBg: 'rgba(14, 10, 2, 0.74)',
+          foliage: ['#291804', '#472a07', '#6e420b', '#9e5f10', '#d98a1c', '#ffc857'],
+          trunk: ['#2e1a08', '#45280d', '#5c3612', '#784718'],
+          star: ['#fde68a', '#fef08a', '#fffbeb'],
+          starGlow: 'rgba(245, 158, 11, 0.42)',
+          ornaments: ['#fffbeb', '#fde047', '#fb923c', '#f59e0b', '#fef3c7'],
+          spiral: ['#fef08a', '#f59e0b', '#fb923c', '#fff7ed', '#eab308'],
+          formula: ['#fde68a', '#fdba74', '#fffbeb', '#fcd34d', '#fbbf24'],
+          snow: '#fde68a',
+          ground: '#38250b'
+        }
+      ];
+
+      const LIGHT_MODES = [
+        { id: 'spiral', label: 'Spiral Chase', shortPhase: 'SPIRAL CHASE' },
+        { id: 'warm',   label: 'Static Warm Glow', shortPhase: 'WARM GLOW' },
+        { id: 'disco',  label: 'Disco Rainbow', shortPhase: 'DISCO RAINBOW' },
+        { id: 'off',    label: 'Lights Off', shortPhase: 'AMBIENT' }
+      ];
+
+      const SYMBOL_MODES = [
+        {
+          id: 'ascii',
+          label: 'ASCII',
+          foliage: ['.', ':', '-', '~', '^', '*', '%', '#', '@'],
+          trunk: ['|', '#', 'H', '='],
+          ornaments: ['o', 'O', '@', '●'],
+          spiral: ['*', '•', '+', 'o'],
+          snow: ['.', '*', '+'],
+          starCore: '★',
+          starRays: ['*', '+', '★', '✦', '/', '\\', '|'],
+          apexLabel: null
+        },
+        {
+          id: 'math',
+          label: 'UCLA Math',
+          foliage: ['·', '∘', '±', '≈', '∂', '∇', 'λ', '∑', '∫'],
+          trunk: ['|', '‖', '║', '≡'],
+          ornaments: ['π', 'φ', 'ℯ', '∞', '∀', '∃', 'Ω', 'Δ'],
+          spiral: ['+', '×', '∘', '∗'],
+          snow: ['·', 'π', 'e', 'i', '∞', '∂'],
+          starCore: '∞',
+          starRays: ['∑', '∫', '∂', '∇', 'π', '✦', '∗'],
+          apexLabel: 'e^(iπ) + 1 = 0'
+        },
+        {
+          id: 'cs',
+          label: 'UCLA CS',
+          foliage: ['.', ':', ';', '/', '<', '>', '{', '}', '#'],
+          trunk: ['|', '0', '1', ';'],
+          ornaments: ['λ', '0', '1', '&', '$', '*', '@', '#'],
+          spiral: ['*', '+', '>', '~'],
+          snow: ['0', '1', ';', '.', '*'],
+          starCore: 'λ',
+          starRays: ['{', '}', '<', '>', '0', '1', '*'],
+          apexLabel: 'P =? NP'
+        }
+      ];
+
+      // UCLA Math coursework (32A/B, 33A/B, 61, 115A, 131A, 151A/B, 155, 156,
+      // 164, 167, 168, 170A/B/E/S, 171, 174E, 180) + iconic classics
+      const MATH_EQUATIONS = [
+        '∬(∇×F)·dS = ∮F·dr',     // 32B Stokes' Theorem
+        '∭(∇·F)dV = ∬F·dS',      // 32B Divergence Theorem
+        '∇f = (∂f/∂x, ∂f/∂y)',   // 32A Gradient
+        'Av = λv',               // 33A / 115A Eigenvalues
+        'A = UΣVᵀ',              // 33A / 151A SVD
+        'dim V = null + rank',   // 115A Rank-Nullity
+        'AᵀAx̂ = Aᵀb',            // 33A / 151A Least Squares
+        '⟨u, v⟩ = 0',            // 115A Inner Product
+        "y'' + ω²y = 0",         // 33B Harmonic ODE
+        "x' = Ax ⇒ e^(At)x₀",    // 33B Matrix Exponential
+        '|V| - |E| + |F| = 2',   // 61 / 180 Euler Formula
+        'C(n,k) = n!/k!(n-k)!',  // 61 / 180 Combinatorics
+        'χ(G) ≤ Δ(G) + 1',       // 180 Graph Coloring
+        '∀ε>0 ∃δ>0',             // 131A Epsilon-Delta
+        '|xₙ - xₘ| < ε',         // 131A Cauchy Sequence
+        'xₙ₊₁ = xₙ - f/f\'',     // 151A Newton's Method
+        'κ(A) = ‖A‖·‖A⁻¹‖',      // 151A Condition Number
+        'yₙ₊₁ = yₙ + h·f(tₙ,yₙ)',// 151B Euler / ODE Methods
+        'uₜ = div(∇u/|∇u|)',     // 155 Math Imaging (TV Flow)
+        'f̂(ξ) = ∫f(x)e^(-2πixξ)',// 155 Fourier Transform
+        'θ ← θ - η∇L(θ)',        // 156 Machine Learning
+        'min ‖Xw-y‖² + λ‖w‖²',   // 156 Ridge Regression
+        'σ(z) = 1/(1 + e⁻ᶻ)',    // 156 Logistic Sigmoid
+        '∇f(x*) + ∑λᵢ∇gᵢ = 0',   // 164 KKT Conditions
+        'min cᵀx  s.t. Ax ≤ b',  // 164 Linear Programming
+        'uᵢ(s*) ≥ uᵢ(sᵢ, s₋ᵢ*)', // 167 Nash Equilibrium
+        'max min = min max',     // 167 Minimax Theorem
+        'L = D - A',             // 168 Graph Laplacian
+        'π = αPᵀπ + (1-α)v',     // 168 PageRank
+        'P(A|B) = P(B|A)P(A)/P(B)', // 170A Bayes' Rule
+        'E[X] = ∫ x f(x) dx',    // 170A Expectation
+        '(Sₙ-nμ)/(σ√n) → N(0,1)',// 170B Central Limit Theorem
+        'P(|X-μ|≥ε) ≤ σ²/ε²',    // 170A Chebyshev
+        'πP = π',                // 171 Markov Stationary
+        'dSₜ = μSₜdt + σSₜdWₜ',  // 174E Stochastic Calculus
+        'H(X) = -∑ p log p',     // Information Theory
+        'ζ(s) = ∑ n⁻ˢ',          // Riemann Zeta
+        'iℏ ∂ψ/∂t = Ĥψ',         // Schrödinger
+        '∇·E = ρ/ε₀',            // Maxwell
+        '∮ f(z)dz = 0'           // 132 Cauchy Integral
+      ];
+
+      // UCLA Com Sci coursework (31, 32, 33, 35L, 111, 118, 131, 143, M146,
+      // 161, 174A, 180, 181) + classic CS concepts
+      const CS_SNIPPETS = [
+        'int* p = &x;',          // CS 31 Pointers
+        'std::vector<T>',        // CS 32 STL
+        'node->next = head;',    // CS 32 Linked Lists
+        'O(n log n)',            // CS 32 / 180 Complexity
+        'BST: L < root < R',     // CS 32 Trees
+        'hash(k) % buckets',     // CS 32 Hash Tables
+        'movq %rdi, %rax',       // CS 33 x86-64 Assembly
+        'lea (%rdi,%rsi,4)',     // CS 33 Addressing
+        '0xDEADBEEF',            // CS 33 Memory / Hex
+        '!(x ^ y)',              // CS 33 Data Lab
+        'git rebase -i HEAD~3',  // CS 35L Git
+        'grep -rnE "pat" .',     // CS 35L Shell / Regex
+        'chmod 755 run.sh',      // CS 35L POSIX
+        'if (fork() == 0)',      // CS 111 Processes
+        'mutex.lock()',          // CS 111 Concurrency
+        'TLB hit -> PA',         // CS 111 Virtual Memory
+        'inode -> data_blk',     // CS 111 Filesystems
+        'SYN -> SYN-ACK -> ACK', // CS 118 TCP Handshake
+        'cwnd += MSS',           // CS 118 Congestion Control
+        'HTTP/3 over QUIC',      // CS 118 Transport
+        'DNS: A 127.0.0.1',      // CS 118 Networking
+        'λx. λy. x y',           // CS 131 Lambda Calculus
+        'foldr f z (x:xs)',      // CS 131 Functional PL
+        'match x { Some(v) }',   // CS 131 Pattern Matching
+        'SELECT * FROM tree',    // CS 143 Databases
+        'B+Tree O(log_B n)',     // CS 143 Indexing
+        'ACID: COMMIT;',         // CS 143 Transactions
+        'f(n) = g(n) + h(n)',    // CS 161 A* Search
+        'Q(s,a) += α(r+γmaxQ)',  // CS 161 RL / Q-Learning
+        'softmax(QKᵀ/√d)V',      // M146 / Deep Learning
+        'ŷ = σ(Wx + b)',         // M146 Neural Nets
+        'gl_Position = MVP*v',   // CS 174A Graphics
+        'I = kₐ + k_d(N·L)',     // CS 174A Phong Shading
+        'T(n) = 2T(n/2) + n',    // CS 180 Master Theorem
+        'max-flow = min-cut',    // CS 180 Network Flow
+        'd[v] = min(d[u] + w)',  // CS 180 Dijkstra
+        'dp[i] = max(dp[i-1])',  // CS 180 Dynamic Prog
+        'DFA ≡ NFA',             // CS 181 Automata
+        'L = {aⁿbⁿ | n ≥ 0}',    // CS 181 Context-Free
+        'HALT ∉ DECIDABLE'       // CS 181 Computability
+      ];
+
+      // ============================================================
+      // 2. Canvas, Fallback & State Setup
+      // ============================================================
+      const canvas = document.getElementById('stage');
+      const fallbackEl = document.getElementById('stageFallback');
+      const ctx = canvas && canvas.getContext ? canvas.getContext('2d', { alpha: false }) : null;
+
+      if (!ctx) {
+        if (canvas) canvas.hidden = true;
+        if (fallbackEl) fallbackEl.hidden = false;
+        return;
+      }
+
+      const ui = {
+        phaseDot: document.getElementById('phaseDot'),
+        phaseLabel: document.getElementById('phaseLabel'),
+        modeLabel: document.getElementById('modeLabel'),
+        modeBtnText: document.getElementById('modeBtnText'),
+        lightLabel: document.getElementById('lightLabel'),
+        themeLabel: document.getElementById('themeLabel'),
+        pauseText: document.getElementById('pauseText'),
+        btnNew: document.getElementById('btnNew'),
+        btnPause: document.getElementById('btnPause'),
+        btnMode: document.getElementById('btnMode'),
+        btnLight: document.getElementById('btnLight'),
+        btnTheme: document.getElementById('btnTheme'),
+        btnPopout: document.getElementById('btnPopout')
+      };
+
+      const THEME_SLUGS = ['pine', 'ice', 'neon', 'crimson', 'amber'];
+      const params = (() => {
+        try {
+          return new URLSearchParams(window.location ? window.location.search : '');
+        } catch (_) {
+          return new URLSearchParams();
+        }
+      })();
+
+      const isInIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch (_) {
+          return true;
+        }
+      })();
+
+      const embedParam = (params.get('embed') || '').toLowerCase();
+      const isEmbed = embedParam === '1' || embedParam === 'true' || (isInIframe && embedParam !== '0' && embedParam !== 'false');
+      const startSettledParam = (params.get('settled') || '').toLowerCase();
+      let startSettledOnce = startSettledParam === '1' || startSettledParam === 'true';
+
+      if (isEmbed && document.body) {
+        document.body.classList.add('is-embed');
+        if (ui.btnPopout) ui.btnPopout.hidden = false;
+      }
+
+      const reducedMotionQuery = window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+      let prefersReducedMotion = reducedMotionQuery ? reducedMotionQuery.matches : false;
+
+      let width = 1;
+      let height = 1;
+      let dpr = 1;
+      let unitScale = 1;
+
+      const parseInitialIndex = (paramValue, list, slugs) => {
+        if (!paramValue) return 0;
+        const normalized = paramValue.toLowerCase();
+        const asInt = Number.parseInt(normalized, 10);
+        if (!Number.isNaN(asInt) && String(asInt) === normalized && asInt >= 0 && asInt < list.length) {
+          return asInt;
+        }
+        const byId = list.findIndex((item) => item.id && item.id.toLowerCase() === normalized);
+        if (byId >= 0) return byId;
+        if (slugs) {
+          const bySlug = slugs.indexOf(normalized);
+          if (bySlug >= 0) return bySlug;
+        }
+        return 0;
+      };
+
+      let themeIdx = parseInitialIndex(params.get('theme'), THEMES, THEME_SLUGS);
+      let lightIdx = parseInitialIndex(params.get('light'), LIGHT_MODES);
+      let symbolModeIdx = parseInitialIndex(params.get('mode'), SYMBOL_MODES);
+      let paused = prefersReducedMotion;
+
+      // Camera rotation & inertia
+      let rotY = 0;
+      let velY = 0;
+      let pitch = 0.14;
+      let targetPitch = 0.14;
+      const autoSpinSpeed = 0.56; // rad/s
+
+      let isDragging = false;
+      let activePointerId = null;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+
+      // Tree & choreography state
+      let points = [];
+      let snowFlakes = [];
+      let sparkles = [];
+      let treeConfig = null;
+      let minTreeY = 0;
+      let maxTreeY = 1;
+
+      // Animation timeline (seconds within current reel cycle)
+      let animTime = 0;
+      let lastFrameTs = 0;
+      let rafId = null;
+      let singleFrameQueued = false;
+      let phase = 'BUILD'; // 'BUILD' | 'IGNITE' | 'CHASE'
+      const buildDuration = 3.2;
+      const igniteStart = 3.2;
+      const igniteDuration = 1.65;
+      const chaseStart = 4.85;
+      let ignitedBurstDone = false;
+
+      const FONT_STACK =
+        '"JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+      // ============================================================
+      // 3. Utility Helpers
+      // ============================================================
+      const rand = (a, b) => a + Math.random() * (b - a);
+      const randInt = (a, b) => Math.floor(rand(a, b + 1));
+      const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+      const wrapUnit = (v) => ((v % 1) + 1) % 1;
+      const easeOutBack = (t) => {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      };
+
+      function shuffledCopy(list) {
+        const arr = list.slice();
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        return arr;
+      }
+
+      function drawRoundedRect(x, y, w, h, r) {
+        if (typeof ctx.roundRect === 'function') {
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, r);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeRect(x, y, w, h);
+        }
+      }
+
+      function syncHUD() {
+        const th = THEMES[themeIdx];
+        const lm = LIGHT_MODES[lightIdx];
+        const sm = SYMBOL_MODES[symbolModeIdx];
+
+        document.documentElement.style.setProperty('--bg-void', th.bg);
+        document.documentElement.style.setProperty('--accent', th.accent);
+
+        ui.themeLabel.textContent = th.name;
+        ui.lightLabel.textContent = lm.label;
+        ui.modeLabel.textContent = sm.label;
+        ui.modeBtnText.textContent = `Mode: ${sm.label}`;
+        ui.btnMode.classList.toggle('active', sm.id !== 'ascii');
+
+        ui.pauseText.textContent = paused ? 'Play' : 'Pause';
+        ui.btnPause.classList.toggle('active', paused);
+        ui.btnPause.setAttribute('aria-pressed', String(paused));
+
+        if (ui.btnPopout && !ui.btnPopout.hidden) {
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('embed');
+            url.searchParams.set('mode', sm.id);
+            url.searchParams.set('theme', THEME_SLUGS[themeIdx] || String(themeIdx));
+            url.searchParams.set('light', lm.id);
+            ui.btnPopout.href = url.toString();
+          } catch (_) {
+            ui.btnPopout.href = './';
+          }
+        }
+
+        updatePhaseLabel();
+      }
+
+      function updatePhaseLabel() {
+        if (paused) {
+          ui.phaseLabel.textContent = prefersReducedMotion ? 'REDUCED MOTION' : 'PAUSED';
+          return;
+        }
+        if (phase === 'BUILD') ui.phaseLabel.textContent = 'BUILDING';
+        else if (phase === 'IGNITE') ui.phaseLabel.textContent = 'IGNITING';
+        else ui.phaseLabel.textContent = LIGHT_MODES[lightIdx].shortPhase;
+      }
+
+      function setPhase(next) {
+        if (phase === next) return;
+        phase = next;
+        updatePhaseLabel();
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rawW = (document.documentElement && document.documentElement.clientWidth) || window.innerWidth || 0;
+        const rawH = (document.documentElement && document.documentElement.clientHeight) || window.innerHeight || 0;
+        width = Math.max(rawW, 160);
+        height = Math.max(rawH, 160);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const hudAllowance = height < 440 ? 84 : 120;
+        const usableHeight = Math.max(height - hudAllowance, height * 0.74);
+        unitScale = Math.min(width / 34, usableHeight / 38.5);
+      }
+
+      // Watch display DPR changes (e.g., dragging window across monitors)
+      let dprMediaQuery = null;
+      function bindDprWatcher() {
+        if (!window.matchMedia) return;
+        if (dprMediaQuery) {
+          dprMediaQuery.removeEventListener('change', onDprChange);
+        }
+        dprMediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+        dprMediaQuery.addEventListener('change', onDprChange);
+      }
+
+      function onDprChange() {
+        resize();
+        scheduleSingleRender();
+        bindDprWatcher();
+      }
+
+      // ============================================================
+      // 4. Procedural 3D Tree Generator
+      // ============================================================
+      function initSnow() {
+        snowFlakes = [];
+        const count = Math.floor(clamp((width * height) / 14000, 42, 115));
+        for (let i = 0; i < count; i++) {
+          snowFlakes.push({
+            x: Math.random(),
+            y: Math.random(),
+            z: rand(0.25, 1.0),
+            speed: rand(0.035, 0.11),
+            driftPhase: rand(0, Math.PI * 2),
+            driftAmp: rand(0.008, 0.028),
+            glyphIdx: randInt(0, 11)
+          });
+        }
+      }
+
+      function generateTree() {
+        points = [];
+        sparkles = [];
+        ignitedBurstDone = false;
+
+        const treeHeight = rand(21.5, 25.5);
+        const trunkHeight = rand(3.2, 4.4);
+        const baseRadius = rand(8.8, 11.4);
+        const tiers = randInt(5, 8);
+        const droop = rand(0.85, 1.75);
+        const ornamentDensity = rand(0.55, 1.15);
+        const spiralTurns = rand(4.2, 6.4);
+        const doubleHelix = Math.random() < 0.6;
+        const starArms = Math.random() < 0.5 ? 5 : 6;
+
+        treeConfig = {
+          treeHeight,
+          trunkHeight,
+          baseRadius,
+          tiers,
+          droop,
+          ornamentDensity,
+          spiralTurns,
+          doubleHelix,
+          starArms
+        };
+
+        const yBase = -treeHeight * 0.48;
+        const yFoliageStart = yBase + trunkHeight;
+        const yApex = yBase + treeHeight;
+        minTreeY = yBase;
+        maxTreeY = yApex + 2.2;
+
+        // --- A. Ground base / snow shadow ring ---
+        const ringRings = 3;
+        for (let rIdx = 0; rIdx < ringRings; rIdx++) {
+          const rad = baseRadius * (0.72 + rIdx * 0.24);
+          const count = Math.floor(rad * 6.2);
+          for (let i = 0; i < count; i++) {
+            const ang = (i / count) * Math.PI * 2 + rand(-0.08, 0.08);
+            const rr = rad + rand(-0.35, 0.35);
+            points.push({
+              type: 'ground',
+              x: Math.cos(ang) * rr,
+              y: yBase + rand(-0.15, 0.12),
+              z: Math.sin(ang) * rr,
+              normY: 0.0,
+              glyph: Math.random() < 0.65 ? '.' : '_',
+              sizeFactor: 0.85,
+              phaseOffset: rand(0, Math.PI * 2)
+            });
+          }
+        }
+
+        // --- B. Sturdy Trunk ---
+        const trunkRad = rand(0.95, 1.35);
+        const trunkLayers = Math.ceil(trunkHeight * 2.1);
+        for (let l = 0; l <= trunkLayers; l++) {
+          const t = l / trunkLayers;
+          const y = yBase + t * (trunkHeight + 1.4);
+          const count = 10;
+          for (let i = 0; i < count; i++) {
+            const ang = (i / count) * Math.PI * 2 + (l % 2) * 0.25;
+            const r = trunkRad * (1 - t * 0.22);
+            points.push({
+              type: 'trunk',
+              x: Math.cos(ang) * r,
+              y,
+              z: Math.sin(ang) * r,
+              normY: clamp((y - minTreeY) / (maxTreeY - minTreeY), 0, 1),
+              glyphIdx: i + l,
+              sizeFactor: 0.98,
+              colorIdx: randInt(0, 3),
+              phaseOffset: rand(0, Math.PI * 2)
+            });
+          }
+        }
+
+        // --- C. Tiered Drooping Foliage + Outer Ornaments ---
+        const foliageHeight = yApex - yFoliageStart;
+        const foliageRows = Math.floor(foliageHeight * 2.25);
+
+        for (let row = 0; row <= foliageRows; row++) {
+          const hNorm = row / foliageRows;
+          const tierProgress = (hNorm * tiers) % 1;
+          const tierWave = Math.pow(1 - tierProgress, 0.72);
+          const coneTaper = Math.pow(1 - hNorm, 0.9);
+          const outerRadius = baseRadius * coneTaper * (0.64 + 0.5 * tierWave);
+
+          if (outerRadius < 0.25 && hNorm < 0.96) continue;
+
+          const yRowBase = yFoliageStart + hNorm * foliageHeight;
+          const circumferencePoints = Math.max(8, Math.floor(outerRadius * 6.5));
+          const boughs = Math.max(4, Math.floor(5 + (1 - hNorm) * 7));
+
+          for (let i = 0; i < circumferencePoints; i++) {
+            const ang = (i / circumferencePoints) * Math.PI * 2 + row * 0.27;
+            const lobe = 0.86 + 0.18 * Math.sin(ang * boughs + Math.floor(hNorm * tiers) * 1.4);
+            const r = Math.max(0.15, outerRadius * lobe + rand(-0.22, 0.22));
+            const droopOffset = Math.pow(r / Math.max(baseRadius, 1), 1.45) * droop * (1 - hNorm * 0.35);
+
+            const px = Math.cos(ang) * r;
+            const py = yRowBase - droopOffset;
+            const pz = Math.sin(ang) * r;
+            const normY = clamp((py - minTreeY) / (maxTreeY - minTreeY), 0, 1);
+
+            points.push({
+              type: 'foliage',
+              x: px,
+              y: py,
+              z: pz,
+              normY,
+              radialNorm: clamp(r / Math.max(outerRadius, 0.1), 0, 1),
+              sizeFactor: 0.92 + (1 - hNorm) * 0.12,
+              phaseOffset: rand(0, Math.PI * 2)
+            });
+
+            if (r > 2.2 && Math.random() < 0.34) {
+              const rIn = r * rand(0.42, 0.75);
+              points.push({
+                type: 'foliage',
+                x: Math.cos(ang + 0.14) * rIn,
+                y: yRowBase - droopOffset * 0.52,
+                z: Math.sin(ang + 0.14) * rIn,
+                normY,
+                radialNorm: 0.45,
+                sizeFactor: 0.88,
+                phaseOffset: rand(0, Math.PI * 2)
+              });
+            }
+
+            if (
+              hNorm > 0.04 &&
+              hNorm < 0.94 &&
+              Math.random() < 0.042 * ornamentDensity * (0.65 + lobe * 0.4)
+            ) {
+              points.push({
+                type: 'ornament',
+                x: px * 1.045,
+                y: py - 0.08,
+                z: pz * 1.045,
+                normY,
+                colorSlot: randInt(0, 4),
+                glyphIdx: randInt(0, 15),
+                sizeFactor: 1.06,
+                phaseOffset: rand(0, Math.PI * 2),
+                twinkleSpeed: rand(2.2, 5.2)
+              });
+            }
+          }
+        }
+
+        // --- D. Spiral Garland / Chase Ribbon ---
+        const helixCount = doubleHelix ? 2 : 1;
+        const spiralSteps = Math.floor(155 * (spiralTurns / 5.0));
+        for (let h = 0; h < helixCount; h++) {
+          const baseAngle = h * Math.PI;
+          for (let s = 0; s <= spiralSteps; s++) {
+            const t = s / spiralSteps;
+            const hNorm = t * 0.97;
+            const y = yFoliageStart + hNorm * foliageHeight + 0.15;
+            const coneTaper = Math.pow(1 - hNorm, 0.9);
+            const r = baseRadius * coneTaper * 1.04 + 0.25;
+            const ang = baseAngle + t * spiralTurns * Math.PI * 2;
+
+            points.push({
+              type: 'spiral',
+              x: Math.cos(ang) * r,
+              y,
+              z: Math.sin(ang) * r,
+              normY: clamp((y - minTreeY) / (maxTreeY - minTreeY), 0, 1),
+              spiralT: t,
+              helixIdx: h,
+              colorSlot: (s + h * 2) % 5,
+              glyphIdx: s,
+              sizeFactor: 1.05,
+              phaseOffset: rand(0, Math.PI * 2)
+            });
+          }
+        }
+
+        // --- E. Orbiting Formula / Code Labels (active in Math & CS modes) ---
+        const mathPool = shuffledCopy(MATH_EQUATIONS);
+        const csPool = shuffledCopy(CS_SNIPPETS);
+        const formulaCount = 26;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < formulaCount; i++) {
+          const frac = (i + 0.5) / formulaCount;
+          const hNorm = 0.08 + frac * 0.80;
+          const y = yFoliageStart + hNorm * foliageHeight;
+          const coneTaper = Math.pow(1 - hNorm, 0.9);
+          const r = baseRadius * coneTaper * 1.15 + 0.85;
+          const ang = i * goldenAngle * 1.35 + rand(-0.12, 0.12);
+
+          points.push({
+            type: 'formula',
+            x: Math.cos(ang) * r,
+            y,
+            z: Math.sin(ang) * r,
+            normY: clamp((y - minTreeY) / (maxTreeY - minTreeY), 0, 1),
+            mathText: mathPool[i % mathPool.length],
+            csText: csPool[i % csPool.length],
+            colorSlot: i % 5,
+            sizeFactor: 0.82,
+            phaseOffset: rand(0, Math.PI * 2)
+          });
+        }
+
+        // --- F. 3D Top Star ---
+        const starCenterY = yApex + 1.05;
+        points.push({
+          type: 'starCore',
+          x: 0,
+          y: starCenterY,
+          z: 0,
+          normY: 1,
+          sizeFactor: 1.75
+        });
+
+        const rayCount = starArms;
+        for (let a = 0; a < rayCount; a++) {
+          const ang = (a / rayCount) * Math.PI * 2 + Math.PI / 2;
+          for (let step = 1; step <= 2; step++) {
+            const dist = step * 0.95;
+            points.push({
+              type: 'starRay',
+              x: Math.cos(ang) * dist,
+              y: starCenterY + Math.sin(ang) * dist,
+              z: (step === 1 ? 0.15 : -0.15) * (a % 2 === 0 ? 1 : -1),
+              normY: 1,
+              rayIdx: a,
+              isTip: step === 2,
+              sizeFactor: step === 1 ? 1.15 : 1.0
+            });
+          }
+        }
+        points.push(
+          { type: 'starRay', x: 0, y: starCenterY, z: 1.1, normY: 1, rayIdx: 0, isTip: false, sizeFactor: 1.05 },
+          { type: 'starRay', x: 0, y: starCenterY, z: -1.1, normY: 1, rayIdx: 1, isTip: false, sizeFactor: 1.05 }
+        );
+
+        // Under reduced motion (paused) or ?settled=1 initial embed, settle onto a lit tree
+        if ((prefersReducedMotion && paused) || startSettledOnce) {
+          startSettledOnce = false;
+          animTime = chaseStart + 1.2;
+          ignitedBurstDone = true;
+          phase = 'CHASE';
+        } else {
+          animTime = 0;
+          phase = 'BUILD';
+        }
+        updatePhaseLabel();
+      }
+
+      function triggerStarBurst() {
+        if (ignitedBurstDone) return;
+        ignitedBurstDone = true;
+        const apexY = minTreeY + treeConfig.treeHeight + 1.05;
+        for (let i = 0; i < 42; i++) {
+          const theta = rand(0, Math.PI * 2);
+          const phi = rand(-Math.PI * 0.45, Math.PI * 0.45);
+          const speed = rand(2.5, 9.5);
+          sparkles.push({
+            x: 0,
+            y: apexY,
+            z: 0,
+            vx: Math.cos(theta) * Math.cos(phi) * speed,
+            vy: Math.sin(phi) * speed + 1.5,
+            vz: Math.sin(theta) * Math.cos(phi) * speed,
+            life: 1.0,
+            decay: rand(0.55, 1.15),
+            glyphIdx: i
+          });
+        }
+      }
+
+      // ============================================================
+      // 5. Render Loop (Painter's Algorithm 3D -> Canvas 2D)
+      // ============================================================
+      function update(dt) {
+        if (!paused) {
+          animTime += dt;
+          if (!isDragging) {
+            velY *= Math.pow(0.06, dt);
+            rotY += (autoSpinSpeed + velY) * dt;
+          }
+          pitch += (targetPitch - pitch) * Math.min(1, dt * 6);
+        }
+
+        if (animTime < buildDuration) {
+          setPhase('BUILD');
+        } else if (animTime < chaseStart) {
+          setPhase('IGNITE');
+          triggerStarBurst();
+        } else {
+          setPhase('CHASE');
+        }
+
+        if (!paused) {
+          for (let i = 0; i < snowFlakes.length; i++) {
+            const f = snowFlakes[i];
+            f.y += f.speed * f.z * dt;
+            if (f.y > 1.03) {
+              f.y = -0.03;
+              f.x = Math.random();
+            }
+          }
+
+          for (let i = sparkles.length - 1; i >= 0; i--) {
+            const s = sparkles[i];
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.z += s.vz * dt;
+            s.vy -= 4.2 * dt;
+            s.life -= s.decay * dt;
+            if (s.life <= 0) sparkles.splice(i, 1);
+          }
+        }
+      }
+
+      function render() {
+        if (!treeConfig) return;
+
+        const th = THEMES[themeIdx];
+        const lightMode = LIGHT_MODES[lightIdx].id;
+        const sym = SYMBOL_MODES[symbolModeIdx];
+
+        ctx.fillStyle = th.bg;
+        ctx.fillRect(0, 0, width, height);
+
+        const cx = width * 0.5;
+        const cy = height * 0.49;
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+        const camDist = 44;
+
+        const baseFontPx = clamp(unitScale * 1.04, 11, 20);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // 1. Background parallax snow
+        ctx.font = `400 ${Math.floor(baseFontPx * 0.85)}px ${FONT_STACK}`;
+        for (let i = 0; i < snowFlakes.length; i++) {
+          const f = snowFlakes[i];
+          const sx = wrapUnit(f.x + Math.sin(animTime * 0.8 + f.driftPhase) * f.driftAmp) * width;
+          const sy = f.y * height;
+          ctx.globalAlpha = 0.16 + f.z * 0.42;
+          ctx.fillStyle = th.snow;
+          ctx.fillText(sym.snow[f.glyphIdx % sym.snow.length], sx, sy);
+        }
+
+        const buildProg = clamp(animTime / buildDuration, 0, 1.05);
+        const igniteProg = clamp((animTime - igniteStart) / igniteDuration, 0, 1);
+
+        const drawList = [];
+
+        const projectPoint = (x, y, z) => {
+          const rx = x * cosY - z * sinY;
+          const rz = x * sinY + z * cosY;
+          const ry = y * cosP - rz * sinP;
+          const rz2 = y * sinP + rz * cosP;
+
+          const perspective = camDist / (camDist - rz2);
+          const sx = cx + rx * unitScale * perspective;
+          const sy = cy - ry * unitScale * perspective;
+          return { sx, sy, z: rz2, perspective };
+        };
+
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+
+          if (p.type === 'formula' && sym.id === 'ascii') continue;
+
+          if (phase === 'BUILD' && p.normY > buildProg) continue;
+
+          let popScale = 1;
+          if (phase === 'BUILD') {
+            const age = (buildProg - p.normY) * 8;
+            if (age < 1) popScale = clamp(easeOutBack(Math.max(0, age)), 0.2, 1.25);
+          }
+
+          const proj = projectPoint(p.x, p.y, p.z);
+          if (proj.z > camDist - 3) continue;
+
+          drawList.push({
+            p,
+            sx: proj.sx,
+            sy: proj.sy,
+            z: proj.z,
+            perspective: proj.perspective,
+            popScale,
+            formulaVisible: false,
+            formulaText: '',
+            formulaSize: 11
+          });
+        }
+
+        for (let i = 0; i < sparkles.length; i++) {
+          const s = sparkles[i];
+          const proj = projectPoint(s.x, s.y, s.z);
+          drawList.push({
+            p: { type: 'sparkle', glyphIdx: s.glyphIdx, life: s.life },
+            sx: proj.sx,
+            sy: proj.sy,
+            z: proj.z,
+            perspective: proj.perspective,
+            popScale: 1
+          });
+        }
+
+        // Back-to-front painter's sort
+        drawList.sort((a, b) => a.z - b.z);
+
+        // Front-to-back screen-space collision culling for orbiting Math/CS formulas
+        if (sym.id !== 'ascii') {
+          const placedRects = [];
+          const margin = 8;
+          for (let i = drawList.length - 1; i >= 0; i--) {
+            const item = drawList[i];
+            if (item.p.type !== 'formula') continue;
+
+            const depthNorm = clamp((item.z + 11.5) / 23, 0, 1);
+            if (depthNorm < 0.36) continue;
+
+            const text = sym.id === 'math' ? item.p.mathText : item.p.csText;
+            const fSize = clamp(Math.round(baseFontPx * item.perspective * item.p.sizeFactor * item.popScale), 10, 16);
+            const boxW = text.length * fSize * 0.62 + 14;
+            const boxH = fSize + 10;
+            const left = item.sx - boxW * 0.5;
+            const top = item.sy - boxH * 0.5;
+
+            if (left < 10 || left + boxW > width - 10 || top < 52 || top + boxH > height - 56) {
+              continue;
+            }
+
+            let overlaps = false;
+            for (let r = 0; r < placedRects.length; r++) {
+              const other = placedRects[r];
+              if (
+                left < other.right + margin &&
+                left + boxW + margin > other.left &&
+                top < other.bottom + margin &&
+                top + boxH + margin > other.top
+              ) {
+                overlaps = true;
+                break;
+              }
+            }
+
+            if (!overlaps) {
+              item.formulaVisible = true;
+              item.formulaText = text;
+              item.formulaSize = fSize;
+              item.formulaBox = { left, top, w: boxW, h: boxH };
+              placedRects.push({
+                left,
+                top,
+                right: left + boxW,
+                bottom: top + boxH
+              });
+            }
+          }
+        }
+
+        // Optional soft radial glow behind the ignited top star
+        const starReady = phase !== 'BUILD' || buildProg > 0.94;
+        let starProj = null;
+        if (starReady) {
+          const starCoreY = minTreeY + treeConfig.treeHeight + 1.05;
+          starProj = projectPoint(0, starCoreY, 0);
+          const pulse = phase === 'IGNITE'
+            ? 1.0 + Math.sin(igniteProg * Math.PI) * 1.4
+            : 0.92 + Math.sin(animTime * 3.2) * 0.14;
+          const glowR = baseFontPx * 4.4 * pulse;
+          const grad = ctx.createRadialGradient(starProj.sx, starProj.sy, 0, starProj.sx, starProj.sy, glowR);
+          grad.addColorStop(0, th.starGlow);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = phase === 'IGNITE' ? 0.95 : 0.72;
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(starProj.sx, starProj.sy, glowR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2. Render sorted glyphs & formulas
+        let currentFont = '';
+        const setFont = (weight, sizePx) => {
+          const key = `${weight} ${sizePx}px ${FONT_STACK}`;
+          if (key !== currentFont) {
+            ctx.font = key;
+            currentFont = key;
+          }
+        };
+
+        const chasePos = (animTime * 0.42) % 1;
+
+        for (let i = 0; i < drawList.length; i++) {
+          const item = drawList[i];
+          const p = item.p;
+          const depthNorm = clamp((item.z + 11.5) / 23, 0, 1);
+          const fontSize = Math.max(
+            8,
+            Math.round(baseFontPx * item.perspective * (p.sizeFactor || 1) * item.popScale)
+          );
+
+          if (p.type === 'ground') {
+            setFont(400, fontSize);
+            ctx.globalAlpha = 0.25 + depthNorm * 0.35;
+            ctx.fillStyle = th.ground;
+            ctx.fillText(p.glyph, item.sx, item.sy);
+          } else if (p.type === 'trunk') {
+            setFont(600, fontSize);
+            const idx = clamp(Math.floor(depthNorm * (th.trunk.length - 0.01)), 0, th.trunk.length - 1);
+            ctx.globalAlpha = 0.55 + depthNorm * 0.42;
+            ctx.fillStyle = th.trunk[idx];
+            ctx.fillText(sym.trunk[p.glyphIdx % sym.trunk.length], item.sx, item.sy);
+          } else if (p.type === 'foliage') {
+            setFont(400, fontSize);
+            const shade = clamp(depthNorm * 0.72 + (p.radialNorm || 0.5) * 0.28, 0, 0.99);
+            const gIdx = Math.floor(shade * sym.foliage.length);
+            const cIdx = Math.floor(shade * th.foliage.length);
+            // Slightly soften foliage behind formulas so equations stay legible
+            const modeAlphaMul = sym.id === 'ascii' ? 1 : 0.76;
+            ctx.globalAlpha = (0.38 + depthNorm * 0.6) * modeAlphaMul;
+            ctx.fillStyle = th.foliage[cIdx];
+            ctx.fillText(sym.foliage[gIdx], item.sx, item.sy);
+          } else if (p.type === 'ornament') {
+            const glyph = sym.ornaments[p.glyphIdx % sym.ornaments.length];
+            const ignited = phase === 'CHASE' || (phase === 'IGNITE' && igniteProg >= (1 - p.normY) * 0.85);
+            if (!ignited && lightMode !== 'off') {
+              setFont(400, fontSize);
+              ctx.globalAlpha = 0.35 + depthNorm * 0.35;
+              ctx.fillStyle = th.ornaments[p.colorSlot % th.ornaments.length];
+              ctx.fillText(sym.id === 'ascii' ? 'o' : glyph, item.sx, item.sy);
+              continue;
+            }
+            if (lightMode === 'off') {
+              setFont(400, fontSize);
+              ctx.globalAlpha = 0.28 + depthNorm * 0.32;
+              ctx.fillStyle = th.ornaments[p.colorSlot % th.ornaments.length];
+              ctx.fillText(glyph, item.sx, item.sy);
+              continue;
+            }
+
+            const twinkle = 0.5 + 0.5 * Math.sin(animTime * p.twinkleSpeed + p.phaseOffset);
+            setFont(twinkle > 0.7 ? 700 : 500, fontSize);
+            if (lightMode === 'disco') {
+              const hue = (animTime * 120 + p.colorSlot * 72 + p.normY * 180) % 360;
+              ctx.fillStyle = `hsl(${hue}, 95%, ${58 + twinkle * 24}%)`;
+            } else if (lightMode === 'warm') {
+              ctx.fillStyle = twinkle > 0.75 ? '#fffbe6' : th.star[0];
+            } else {
+              ctx.fillStyle = twinkle > 0.86 ? '#ffffff' : th.ornaments[p.colorSlot % th.ornaments.length];
+            }
+            ctx.globalAlpha = clamp(0.45 + depthNorm * 0.45 + twinkle * 0.22, 0.25, 1);
+            ctx.fillText(glyph, item.sx, item.sy);
+          } else if (p.type === 'spiral') {
+            if (lightMode === 'off') continue;
+
+            const ignited = phase === 'CHASE' || (phase === 'IGNITE' && igniteProg >= (1 - p.normY) * 0.7);
+            if (!ignited) continue;
+
+            let dist = Math.abs(p.spiralT - chasePos);
+            if (dist > 0.5) dist = 1 - dist;
+            const pulse = Math.max(0, 1 - dist / 0.14);
+
+            setFont(pulse > 0.35 ? 700 : 500, Math.round(fontSize * (1 + pulse * 0.24)));
+
+            if (lightMode === 'disco') {
+              const hue = (animTime * 170 + p.spiralT * 360 + p.helixIdx * 180) % 360;
+              ctx.fillStyle = pulse > 0.65 ? '#ffffff' : `hsl(${hue}, 100%, 64%)`;
+              ctx.globalAlpha = clamp(0.5 + depthNorm * 0.4 + pulse * 0.3, 0.3, 1);
+            } else if (lightMode === 'warm') {
+              ctx.fillStyle = pulse > 0.6 ? '#fffdf0' : '#ffd166';
+              ctx.globalAlpha = clamp(0.42 + depthNorm * 0.45, 0.25, 0.95);
+            } else {
+              const baseColor = th.spiral[p.colorSlot % th.spiral.length];
+              ctx.fillStyle = pulse > 0.62 ? '#ffffff' : baseColor;
+              ctx.globalAlpha = clamp(0.28 + depthNorm * 0.48 + pulse * 0.55, 0.2, 1);
+            }
+
+            const baseGlyph = sym.spiral[p.glyphIdx % sym.spiral.length];
+            ctx.fillText(pulse > 0.5 ? '*' : baseGlyph, item.sx, item.sy);
+          } else if (p.type === 'formula') {
+            if (!item.formulaVisible) continue;
+
+            const frontFade = clamp((depthNorm - 0.36) / 0.44, 0, 1);
+            const shimmer = lightMode === 'off'
+              ? 0.85
+              : 0.88 + 0.12 * Math.sin(animTime * 2.4 + p.phaseOffset);
+
+            let textColor;
+            if (lightMode === 'disco') {
+              const hue = (animTime * 90 + p.colorSlot * 72 + p.normY * 140) % 360;
+              textColor = `hsl(${hue}, 92%, 74%)`;
+            } else if (lightMode === 'warm') {
+              textColor = '#fff2c2';
+            } else {
+              textColor = th.formula[p.colorSlot % th.formula.length];
+            }
+
+            const box = item.formulaBox;
+            ctx.globalAlpha = frontFade * 0.84;
+            ctx.fillStyle = th.pillBg;
+            ctx.strokeStyle = textColor;
+            ctx.lineWidth = 0.75;
+            drawRoundedRect(box.left, box.top, box.w, box.h, 5);
+
+            setFont(600, item.formulaSize);
+            ctx.globalAlpha = clamp(frontFade * shimmer, 0, 1);
+            ctx.fillStyle = textColor;
+            ctx.fillText(item.formulaText, item.sx, item.sy + 0.5);
+          } else if (p.type === 'starCore' || p.type === 'starRay') {
+            const flicker = 0.8 + 0.2 * Math.sin(animTime * 8.5 + (p.x + p.y) * 2);
+            setFont(700, fontSize);
+            if (phase === 'IGNITE') {
+              ctx.fillStyle = '#ffffff';
+              ctx.globalAlpha = 1;
+            } else {
+              ctx.fillStyle = flicker > 0.92
+                ? th.star[2]
+                : (p.type === 'starCore' ? th.star[1] : th.star[0]);
+              ctx.globalAlpha = clamp(0.72 + flicker * 0.28, 0.6, 1);
+            }
+            const starGlyph = p.type === 'starCore'
+              ? sym.starCore
+              : (p.isTip ? '✦' : sym.starRays[p.rayIdx % sym.starRays.length]);
+            ctx.fillText(starGlyph, item.sx, item.sy);
+          } else if (p.type === 'sparkle') {
+            setFont(700, fontSize);
+            ctx.globalAlpha = clamp(p.life, 0, 1);
+            ctx.fillStyle = p.life > 0.6 ? '#ffffff' : th.star[0];
+            const sparkGlyph = p.glyphIdx % 3 === 0 ? '✦' : (p.glyphIdx % 2 === 0 ? '*' : '+');
+            ctx.fillText(sparkGlyph, item.sx, item.sy);
+          }
+        }
+
+        // Subtle crown equation above the top star in Math / CS modes
+        if (starReady && starProj && sym.apexLabel) {
+          const crownY = Math.max(starProj.sy - baseFontPx * 2.2, 52);
+          if (crownY < starProj.sy - baseFontPx * 1.1) {
+            const crownSize = clamp(Math.round(baseFontPx * 0.92), 11, 16);
+            setFont(700, crownSize);
+            const w = sym.apexLabel.length * crownSize * 0.64 + 18;
+            const h = crownSize + 10;
+            ctx.globalAlpha = 0.82;
+            ctx.fillStyle = th.pillBg;
+            ctx.strokeStyle = th.star[0];
+            ctx.lineWidth = 1;
+            drawRoundedRect(starProj.sx - w * 0.5, crownY - h * 0.5, w, h, 6);
+            ctx.globalAlpha = 0.98;
+            ctx.fillStyle = th.star[2];
+            ctx.fillText(sym.apexLabel, starProj.sx, crownY + 0.5);
+          }
+        }
+
+        ctx.globalAlpha = 1;
+      }
+
+      function scheduleSingleRender() {
+        if (rafId !== null || singleFrameQueued) return;
+        singleFrameQueued = true;
+        requestAnimationFrame(() => {
+          singleFrameQueued = false;
+          render();
+        });
+      }
+
+      function startLoop() {
+        if (rafId !== null || paused || document.hidden) return;
+        lastFrameTs = 0;
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function stopLoop() {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        lastFrameTs = 0;
+      }
+
+      function loop(ts) {
+        if (paused || document.hidden) {
+          rafId = null;
+          lastFrameTs = 0;
+          return;
+        }
+        if (!lastFrameTs) lastFrameTs = ts;
+        const dt = Math.min((ts - lastFrameTs) / 1000, 0.05);
+        lastFrameTs = ts;
+        update(dt);
+        render();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      // ============================================================
+      // 6. Controls, Hotkeys, Reduced Motion & Drag-to-Rotate
+      // ============================================================
+      function togglePause() {
+        paused = !paused;
+        syncHUD();
+        if (paused) {
+          stopLoop();
+          scheduleSingleRender();
+        } else {
+          startLoop();
+        }
+      }
+
+      function cycleSymbolMode() {
+        symbolModeIdx = (symbolModeIdx + 1) % SYMBOL_MODES.length;
+        syncHUD();
+        scheduleSingleRender();
+      }
+
+      function cycleLightMode() {
+        lightIdx = (lightIdx + 1) % LIGHT_MODES.length;
+        syncHUD();
+        scheduleSingleRender();
+      }
+
+      function cycleTheme() {
+        themeIdx = (themeIdx + 1) % THEMES.length;
+        syncHUD();
+        scheduleSingleRender();
+      }
+
+      function handleNewTree() {
+        generateTree();
+        scheduleSingleRender();
+      }
+
+      ui.btnNew.addEventListener('click', (e) => { e.stopPropagation(); handleNewTree(); });
+      ui.btnPause.addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
+      ui.btnMode.addEventListener('click', (e) => { e.stopPropagation(); cycleSymbolMode(); });
+      ui.btnLight.addEventListener('click', (e) => { e.stopPropagation(); cycleLightMode(); });
+      ui.btnTheme.addEventListener('click', (e) => { e.stopPropagation(); cycleTheme(); });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
+          return;
+        }
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const key = e.key.toLowerCase();
+        if (key === 'r') {
+          handleNewTree();
+        } else if (e.code === 'Space') {
+          if (e.target && e.target.tagName === 'BUTTON') return;
+          e.preventDefault();
+          togglePause();
+        } else if (key === 'm') {
+          cycleSymbolMode();
+        } else if (key === 'l') {
+          cycleLightMode();
+        } else if (key === 't') {
+          cycleTheme();
+        }
+      });
+
+      // Mouse, Touch & Pointer Events Drag-to-Rotate (with iframe pointer capture)
+      function onDragStart(clientX, clientY) {
+        isDragging = true;
+        lastPointerX = clientX;
+        lastPointerY = clientY;
+        velY = 0;
+      }
+
+      function onDragMove(clientX, clientY) {
+        if (!isDragging) return;
+        const dx = clientX - lastPointerX;
+        const dy = clientY - lastPointerY;
+        lastPointerX = clientX;
+        lastPointerY = clientY;
+
+        rotY += dx * 0.0085;
+        velY = clamp(dx * 0.12, -5.5, 5.5);
+        targetPitch = clamp(targetPitch + dy * 0.0038, -0.35, 0.62);
+        pitch = targetPitch;
+
+        if (paused) scheduleSingleRender();
+      }
+
+      function onDragEnd() {
+        isDragging = false;
+        activePointerId = null;
+      }
+
+      if ('PointerEvent' in window) {
+        canvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+          if (activePointerId !== null) return;
+          activePointerId = e.pointerId;
+          if (typeof canvas.setPointerCapture === 'function') {
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          onDragStart(e.clientX, e.clientY);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+          if (activePointerId !== e.pointerId) return;
+          onDragMove(e.clientX, e.clientY);
+        });
+
+        const releasePointer = (e) => {
+          if (activePointerId !== e.pointerId) return;
+          if (typeof canvas.releasePointerCapture === 'function') {
+            try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+          }
+          onDragEnd();
+        };
+
+        canvas.addEventListener('pointerup', releasePointer);
+        canvas.addEventListener('pointercancel', releasePointer);
+      } else {
+        canvas.addEventListener('mousedown', (e) => onDragStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => onDragMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onDragEnd);
+
+        canvas.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            onDragStart(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+          if (isDragging && e.touches.length === 1) {
+            onDragMove(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }, { passive: true });
+
+        window.addEventListener('touchend', onDragEnd);
+        window.addEventListener('touchcancel', onDragEnd);
+      }
+
+      function handleResize() {
+        resize();
+        initSnow();
+        scheduleSingleRender();
+      }
+
+      window.addEventListener('resize', handleResize);
+      if (typeof ResizeObserver === 'function' && document.documentElement) {
+        const ro = new ResizeObserver(() => handleResize());
+        ro.observe(document.documentElement);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          stopLoop();
+        } else if (!paused) {
+          startLoop();
+        }
+      });
+
+      if (reducedMotionQuery) {
+        const onMotionChange = (e) => {
+          prefersReducedMotion = e.matches;
+          if (prefersReducedMotion) {
+            paused = true;
+            animTime = Math.max(animTime, chaseStart + 1.2);
+            ignitedBurstDone = true;
+            phase = 'CHASE';
+            stopLoop();
+            syncHUD();
+            scheduleSingleRender();
+          } else {
+            syncHUD();
+          }
+        };
+        if (typeof reducedMotionQuery.addEventListener === 'function') {
+          reducedMotionQuery.addEventListener('change', onMotionChange);
+        } else if (typeof reducedMotionQuery.addListener === 'function') {
+          reducedMotionQuery.addListener(onMotionChange);
+        }
+      }
+
+      // Initialize & start
+      window.addEventListener('load', () => {
+        resize();
+        bindDprWatcher();
+        initSnow();
+        generateTree();
+        syncHUD();
+        render();
+        if (!paused) startLoop();
+      });
+    })();
+  </script>
+</body>
+</html>
